@@ -251,6 +251,20 @@ class SettingsScreen extends ConsumerWidget {
     );
   }
 
+  /// Igual que [_openTreatRateSheet] pero para el modo de cantidad fija
+  /// (`AppSettings.useFixedTreatAmount`), retomado el 28/10/2026.
+  Future<void> _openTreatFixedAmountSheet(BuildContext context) {
+    return showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: C.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(R.container)),
+      ),
+      builder: (_) => const _TreatFixedAmountSheet(),
+    );
+  }
+
   Future<void> _openMonthStartDaySheet(BuildContext context) {
     return showModalBottomSheet<void>(
       context: context,
@@ -390,11 +404,32 @@ class SettingsScreen extends ConsumerWidget {
                     onTap: () => _openAppLockSheet(context, settings.appLockEnabled),
                   ),
                   ListTile(
-                    leading: const Icon(Icons.percent),
+                    leading: Icon(settings.useFixedTreatAmount ? Icons.euro : Icons.percent),
                     title: const Text('Margen de caprichos'),
-                    subtitle: Text('Ahora mismo: $ratePercent % del ahorro del mes'),
+                    subtitle: Text(
+                      settings.useFixedTreatAmount
+                          ? 'Ahora mismo: ${formatCents(settings.defaultTreatFixedCents ?? 0)} fijos al mes'
+                          : 'Ahora mismo: $ratePercent % del ahorro del mes',
+                    ),
                     trailing: const Icon(Icons.chevron_right),
-                    onTap: () => _openTreatRateSheet(context),
+                    onTap: () => settings.useFixedTreatAmount
+                        ? _openTreatFixedAmountSheet(context)
+                        : _openTreatRateSheet(context),
+                  ),
+                  SwitchListTile(
+                    secondary: const Icon(Icons.swap_horiz),
+                    title: const Text('Caprichos: cantidad fija en vez de %'),
+                    subtitle: Text(
+                      settings.useFixedTreatAmount
+                          ? 'Cada mes se aparta una cantidad fija en € (se recorta a 0 en un mes en pérdidas, igual que el %)'
+                          : 'Cada mes se aparta un % de lo ahorrado (apágalo para fijar un importe en € en vez de un %)',
+                    ),
+                    value: settings.useFixedTreatAmount,
+                    onChanged: (value) async {
+                      await ref.read(repositoryProvider).setUseFixedTreatAmount(value);
+                      ref.invalidate(appSettingsProvider);
+                      ref.invalidate(monthResultProvider);
+                    },
                   ),
                   SwitchListTile(
                     secondary: const Icon(Icons.account_balance_outlined),
@@ -693,6 +728,115 @@ class _TreatRateSheetState extends ConsumerState<_TreatRateSheet> {
               style: T.amountLarge,
               onChanged: (_) => setState(() {}),
               decoration: const InputDecoration(suffixText: '%'),
+            ),
+            const SizedBox(height: 20),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton(
+                onPressed: !_saving ? _save : null,
+                child: _saving
+                    ? const SizedBox(
+                        height: 20,
+                        width: 20,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Text('Guardar'),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Igual que [_TreatRateSheet] pero para el modo de cantidad FIJA en vez
+/// de % (`AppSettings.useFixedTreatAmount`): guarda en centimos en
+/// `AppSettings.defaultTreatFixedCents`. Dejarlo en blanco vuelve a 0 (no
+/// se aparta nada hasta que se rellene) -- a diferencia de la hoja
+/// equivalente por mes (`_MonthTreatFixedAmountSheet` en
+/// `home_screen.dart`), donde "en blanco" significa "sigue la global" en
+/// vez de "vuelve a 0": aqui SI estamos editando la global.
+class _TreatFixedAmountSheet extends ConsumerStatefulWidget {
+  const _TreatFixedAmountSheet();
+
+  @override
+  ConsumerState<_TreatFixedAmountSheet> createState() => _TreatFixedAmountSheetState();
+}
+
+class _TreatFixedAmountSheetState extends ConsumerState<_TreatFixedAmountSheet> {
+  final _controller = TextEditingController();
+  bool _prefilled = false;
+  bool _saving = false;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  int? _parseEuros(String input) {
+    final trimmed = input.trim();
+    if (trimmed.isEmpty) return null;
+    final normalized = trimmed.replaceAll(',', '.');
+    final value = double.tryParse(normalized);
+    if (value == null || value < 0) return null;
+    return (value * 100).round();
+  }
+
+  Future<void> _save() async {
+    final cents = _parseEuros(_controller.text);
+    setState(() => _saving = true);
+
+    await ref.read(repositoryProvider).setDefaultTreatFixedCents(cents);
+    ref.invalidate(appSettingsProvider);
+    ref.invalidate(monthResultProvider);
+
+    if (mounted) Navigator.of(context).pop();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final settingsAsync = ref.watch(appSettingsProvider);
+    settingsAsync.whenData((settings) {
+      if (!_prefilled) {
+        _prefilled = true;
+        final cents = settings.defaultTreatFixedCents ?? 0;
+        if (cents > 0) {
+          _controller.text = (cents / 100).toStringAsFixed(2).replaceAll('.', ',');
+        }
+      }
+    });
+
+    return SafeArea(
+      top: false,
+      child: SingleChildScrollView(
+        padding: EdgeInsets.fromLTRB(
+          20,
+          20,
+          20,
+          MediaQuery.of(context).viewInsets.bottom + 20,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('MARGEN DE CAPRICHOS (CANTIDAD FIJA)', style: T.eyebrow),
+            const SizedBox(height: 8),
+            const Text(
+              'Cuánto se aparta cada mes a la bolsa de caprichos, en vez '
+              'de un %. En un mes en pérdidas se recorta a 0, igual que '
+              'el %. Déjalo en blanco para no apartar nada hasta que lo '
+              'rellenes.',
+              style: T.meta,
+            ),
+            const SizedBox(height: 16),
+            TextField(
+              controller: _controller,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              style: T.amountLarge,
+              onChanged: (_) => setState(() {}),
+              decoration: const InputDecoration(suffixText: '€'),
             ),
             const SizedBox(height: 20),
             SizedBox(

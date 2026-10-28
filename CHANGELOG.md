@@ -29,6 +29,22 @@ tres números más el número de build (p. ej. "1.6.0+7").
   tarjetas nuevas para ver de un vistazo cuál fue tu mejor y tu peor
   mes.
 
+## [1.10] - 2026-10-28
+
+### Añadido
+- Ahora se puede fijar un % de caprichos propio para un mes concreto
+  (icono de lápiz junto al % que aparece sobre la bolsa de caprichos,
+  en Inicio), sin que afecte a ningún otro mes -- a diferencia de
+  cambiar el % global en Ajustes, que recalculaba todos los meses por
+  igual y podía dejar un mes anterior en números rojos si ya había
+  gastado más caprichos de los que el % nuevo le dejaría.
+- El margen de caprichos también se puede fijar como una cantidad fija
+  en €/mes en vez de un % (nuevo interruptor en Ajustes > Margen de
+  caprichos) -- para quien prefiera un número fijo a un porcentaje
+  variable. Se recorta a 0 en un mes en pérdidas, igual que el %, y el
+  mismo icono de lápiz de Inicio permite fijar una cantidad propia
+  para un mes concreto, igual que ya pasaba con el %.
+
 ## [1.9] - 2026-10-08
 
 ### Añadido

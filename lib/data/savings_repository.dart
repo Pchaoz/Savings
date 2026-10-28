@@ -345,6 +345,8 @@ class SavingsRepository {
     final settings = await getAppSettings();
     final monthStartDay = settings.monthStartDay ?? 1;
     final defaultRate = settings.defaultTreatRate ?? kDefaultTreatRate;
+    final useFixedTreatAmount = settings.useFixedTreatAmount;
+    final defaultFixedCents = settings.defaultTreatFixedCents ?? 0;
 
     // `paidFromPocketId.isNull()`: un gasto pagado con una hucha no debe
     // entrar aqui — ese dinero ya salio de tu ahorro general el dia que
@@ -396,12 +398,15 @@ class SavingsRepository {
       // Months.openingBalanceAdjustmentCents, v11, 08/10/2026).
       balance += config?.openingBalanceAdjustmentCents ?? 0;
       final rate = config?.treatRate ?? defaultRate;
+      final fixedCents = config?.treatFixedCents ?? defaultFixedCents;
 
       result = calculateMonth(
         openingBalanceCents: balance,
         bagOpeningCents: bag,
         transactions: byMonth[ym] ?? const [],
         treatRate: rate,
+        useFixedTreatAmount: useFixedTreatAmount,
+        fixedTreatCents: fixedCents,
       );
       balance = result.closingBalanceCents;
       bag = result.bagClosingCents;
@@ -948,6 +953,60 @@ class SavingsRepository {
         );
   }
 
+  /// El % de caprichos propio de [yearMonth] (`Months.treatRate`), si
+  /// tiene uno puesto -- null si ese mes sigue usando el valor global
+  /// (`AppSettings.defaultTreatRate` o, en su defecto, `kDefaultTreatRate`).
+  /// Pedido por Pol el 28/10/2026: hasta ahora solo existia el campo en el
+  /// esquema (v5), sin ninguna pantalla que lo rellenase -- cambiar el %
+  /// global recalculaba TODOS los meses por igual, lo que podia dejar
+  /// meses anteriores en numeros rojos si ese mes ya habia gastado mas
+  /// caprichos de los que el % nuevo (mas bajo) le dejaria. Fijar un %
+  /// propio para un mes concreto no toca ningun otro mes.
+  Future<double?> monthTreatRateFor(String yearMonth) async {
+    final row = await (_db.select(_db.months)
+          ..where((m) => m.yearMonth.equals(yearMonth)))
+        .getSingleOrNull();
+    return row?.treatRate;
+  }
+
+  /// Fija (o quita, con `rate: null`) el % de caprichos propio de
+  /// [yearMonth], sin afectar a ningun otro mes -- a diferencia de
+  /// cambiar `AppSettings.defaultTreatRate` (Ajustes > Margen de
+  /// caprichos), que es el valor por defecto de TODOS los meses que no
+  /// tengan ya su propio `treatRate`. `insertOnConflictUpdate` porque
+  /// `yearMonth` es la clave primaria: crea la fila si no existia, o solo
+  /// actualiza esta columna si ya existia (por ejemplo, con un saldo
+  /// inicial propio ya puesto).
+  Future<void> setMonthTreatRate({required String yearMonth, required double? rate}) {
+    return _db.into(_db.months).insertOnConflictUpdate(
+          MonthsCompanion.insert(
+            yearMonth: yearMonth,
+            treatRate: Value(rate),
+          ),
+        );
+  }
+
+  /// Igual que [monthTreatRateFor] pero para el modo de cantidad fija
+  /// (`AppSettings.useFixedTreatAmount`) -- ver `Months.treatFixedCents`.
+  Future<int?> monthTreatFixedCentsFor(String yearMonth) async {
+    final row = await (_db.select(_db.months)
+          ..where((m) => m.yearMonth.equals(yearMonth)))
+        .getSingleOrNull();
+    return row?.treatFixedCents;
+  }
+
+  /// Igual que [setMonthTreatRate] pero para el modo de cantidad fija.
+  /// `null` quita la cantidad propia de este mes (vuelve a seguir la
+  /// global, no a 0 -- ver comentario de `_MonthTreatFixedAmountSheet`).
+  Future<void> setMonthTreatFixedCents({required String yearMonth, required int? cents}) {
+    return _db.into(_db.months).insertOnConflictUpdate(
+          MonthsCompanion.insert(
+            yearMonth: yearMonth,
+            treatFixedCents: Value(cents),
+          ),
+        );
+  }
+
   // ---------------------------------------------------------------------
   // Huchas de ahorro (bolsas de ahorro con nombre y meta opcional).
   //
@@ -1270,6 +1329,26 @@ class SavingsRepository {
     await getAppSettings();
     await (_db.update(_db.appSettings)..where((s) => s.id.equals(0))).write(
       AppSettingsCompanion(defaultTreatRate: Value(rate)),
+    );
+  }
+
+  /// Activa/desactiva el modo de cantidad FIJA (en vez de %) para el
+  /// margen de caprichos -- interruptor GLOBAL, ver
+  /// `AppSettings.useFixedTreatAmount`.
+  Future<void> setUseFixedTreatAmount(bool value) async {
+    await getAppSettings();
+    await (_db.update(_db.appSettings)..where((s) => s.id.equals(0))).write(
+      AppSettingsCompanion(useFixedTreatAmount: Value(value)),
+    );
+  }
+
+  /// Cambia la cantidad fija por defecto (Ajustes > Margen de caprichos,
+  /// con el modo de cantidad fija activo). `null` (o 0) significa "no se
+  /// aparta nada" hasta que se rellene.
+  Future<void> setDefaultTreatFixedCents(int? cents) async {
+    await getAppSettings();
+    await (_db.update(_db.appSettings)..where((s) => s.id.equals(0))).write(
+      AppSettingsCompanion(defaultTreatFixedCents: Value(cents)),
     );
   }
 

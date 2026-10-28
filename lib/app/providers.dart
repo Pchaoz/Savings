@@ -46,6 +46,24 @@ final monthResultProvider = FutureProvider.family<MonthResult, String>((ref, yea
   return repo.monthResult(yearMonth);
 });
 
+/// El % de caprichos propio de un mes concreto (`Months.treatRate`), si
+/// tiene uno puesto -- null si ese mes sigue usando el % global. Pedido
+/// por Pol el 28/10/2026 para poder fijar un % distinto un mes concreto
+/// (p. ej. cobró más ese mes) sin que afecte a los demás -- ver
+/// `SavingsRepository.monthTreatRateFor`.
+final monthTreatRateProvider =
+    FutureProvider.family<double?, String>((ref, yearMonth) {
+  return ref.watch(repositoryProvider).monthTreatRateFor(yearMonth);
+});
+
+/// Igual que [monthTreatRateProvider] pero para el modo de cantidad fija
+/// (`AppSettings.useFixedTreatAmount`) -- ver
+/// `SavingsRepository.monthTreatFixedCentsFor`.
+final monthTreatFixedCentsProvider =
+    FutureProvider.family<int?, String>((ref, yearMonth) {
+  return ref.watch(repositoryProvider).monthTreatFixedCentsFor(yearMonth);
+});
+
 /// Movimientos de [yearMonth], con sus devoluciones enlazadas.
 final monthMovementsProvider =
     FutureProvider.family<List<MovementView>, String>((ref, yearMonth) async {

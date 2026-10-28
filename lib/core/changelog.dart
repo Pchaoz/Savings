@@ -35,6 +35,23 @@ class ChangelogEntry {
 
 const appChangelog = <ChangelogEntry>[
   ChangelogEntry(
+    version: '1.10',
+    date: '28/10/2026',
+    changes: [
+      'Ahora se puede fijar un % de caprichos propio para un mes '
+          'concreto (icono de lapiz junto al % sobre la bolsa de '
+          'caprichos, en Inicio), sin que afecte a ningun otro mes -- a '
+          'diferencia de cambiar el % global en Ajustes, que podia dejar '
+          'un mes anterior en numeros rojos si ya habia gastado mas '
+          'caprichos de los que el % nuevo le dejaria.',
+      'El margen de caprichos tambien se puede fijar como una cantidad '
+          'fija en euros al mes en vez de un % (nuevo interruptor en '
+          'Ajustes > Margen de caprichos), recortada a 0 en un mes en '
+          'perdidas igual que el %, y con el mismo icono de lapiz de '
+          'Inicio para fijar una cantidad propia de un mes concreto.',
+    ],
+  ),
+  ChangelogEntry(
     version: '1.9',
     date: '08/10/2026',
     changes: [

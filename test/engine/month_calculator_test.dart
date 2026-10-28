@@ -152,6 +152,45 @@ void main() {
     });
   });
 
+  group('Capricho con cantidad fija (en vez de %)', () {
+    test('un mes normal genera justo la cantidad fija, no escalada por net', () {
+      final r = calculateMonth(
+        openingBalanceCents: saldoAgosto,
+        bagOpeningCents: 0,
+        transactions: agosto,
+        useFixedTreatAmount: true,
+        fixedTreatCents: 5000, // 50,00 EUR, nada que ver con el 10% de agosto
+      );
+      expect(r.generatedCents, 5000);
+      expect(r.savedCents, 96943 - 5000);
+    });
+
+    test('un mes en perdidas se recorta a 0, igual que con %', () {
+      final r = calculateMonth(
+        openingBalanceCents: 643331,
+        bagOpeningCents: 3016,
+        transactions: [income(111719), fixed(6470), variable(130000)],
+        useFixedTreatAmount: true,
+        fixedTreatCents: 5000,
+      );
+      expect(r.generatedCents, 0);
+      expect(r.savedCents, -24751);
+    });
+
+    test('si la cantidad fija supera el net, el ahorro de ese mes baja (no se tapa)', () {
+      final r = calculateMonth(
+        openingBalanceCents: saldoAgosto,
+        bagOpeningCents: 0,
+        transactions: [income(50000), fixed(10000)], // net = 40000
+        useFixedTreatAmount: true,
+        fixedTreatCents: 60000, // mas que el net, a proposito
+      );
+      expect(r.netCents, 40000);
+      expect(r.generatedCents, 60000);
+      expect(r.savedCents, -20000);
+    });
+  });
+
   group('Invariante contable', () {
     // Si esto falla, la app esta mintiendo sobre tu dinero.
     test('patrimonio siempre = saldo inicial + entradas - salidas', () {

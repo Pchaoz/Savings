@@ -25,6 +25,8 @@ MonthResult calculateMonth({
   required int bagOpeningCents,
   required List<TxInput> transactions,
   double treatRate = kDefaultTreatRate,
+  bool useFixedTreatAmount = false,
+  int fixedTreatCents = 0,
 }) {
   var income = 0, fixed = 0, variable = 0, treat = 0;
 
@@ -46,8 +48,19 @@ MonthResult calculateMonth({
 
   // Un mes en perdidas no genera capricho negativo. Sin este MAX(0,...)
   // el ahorro bajaria menos de lo que has perdido y apareceria dinero
-  // de la nada. Es el MAX(0;B45)*B49 del Excel.
-  final generated = net <= 0 ? 0 : _roundHalfAwayFromZero(net * treatRate);
+  // de la nada. Es el MAX(0;B45)*B49 del Excel. Con cantidad fija
+  // (`useFixedTreatAmount`, pedido por Pol el 08/10/2026 y retomado el
+  // 28/10/2026) la misma regla aplica -- nunca se da capricho fijo en un
+  // mes en perdidas, para no obligar al ahorro general a financiarlo --
+  // pero el importe no se escala con `net`, es el mismo cada mes.
+  final int generated;
+  if (net <= 0) {
+    generated = 0;
+  } else if (useFixedTreatAmount) {
+    generated = fixedTreatCents;
+  } else {
+    generated = _roundHalfAwayFromZero(net * treatRate);
+  }
 
   final saved = net - generated;
   final bagAvailable = bagOpeningCents + generated;
@@ -79,6 +92,8 @@ List<MonthResult> recalculateCascade({
   required int seedBalanceCents,
   required List<List<TxInput>> monthlyTransactions,
   double treatRate = kDefaultTreatRate,
+  bool useFixedTreatAmount = false,
+  int fixedTreatCents = 0,
 }) {
   final results = <MonthResult>[];
   var balance = seedBalanceCents;
@@ -90,6 +105,8 @@ List<MonthResult> recalculateCascade({
       bagOpeningCents: bag,
       transactions: transactions,
       treatRate: treatRate,
+      useFixedTreatAmount: useFixedTreatAmount,
+      fixedTreatCents: fixedTreatCents,
     );
     results.add(r);
     balance = r.closingBalanceCents;

@@ -135,6 +135,12 @@ class Months extends Table {
   /// riesgo de duplicar si se vuelve a preguntar despues de acumular.
   IntColumn get treatSweepResolvedCents => integer().nullable()();
 
+  /// Igual que [treatRate] pero para el modo de cantidad FIJA en vez de
+  /// %  (`AppSettings.useFixedTreatAmount`, v1.10, 28/10/2026): sobrescribe
+  /// para este mes concreto la cantidad fija global
+  /// `AppSettings.defaultTreatFixedCents`. Null = sigue la global.
+  IntColumn get treatFixedCents => integer().nullable()();
+
   @override
   Set<Column> get primaryKey => {yearMonth};
 }
@@ -276,6 +282,25 @@ class AppSettings extends Table {
   /// ve en toda la app.
   BoolColumn get showUsageRateInsteadOfSavings =>
       boolean().withDefault(const Constant(false))();
+
+  /// Si el margen de caprichos se calcula como un % del ahorro del mes
+  /// (false, por defecto) o como una cantidad FIJA en €/mes (true) --
+  /// propuesto por Pol el 08/10/2026 para quien prefiera un numero fijo
+  /// en vez de un porcentaje variable (misma idea que la aportacion
+  /// automatica de las huchas), implementado el 28/10/2026 junto con el
+  /// % propio por mes. Interruptor GLOBAL: decide el modo para TODA la
+  /// app, no mes a mes (decision tomada con AskUserQuestion) -- lo que si
+  /// puede variar por mes es el VALOR dentro de ese modo (ver
+  /// `defaultTreatFixedCents` y `Months.treatFixedCents`, igual que ya
+  /// pasa con `defaultTreatRate`/`Months.treatRate`).
+  BoolColumn get useFixedTreatAmount =>
+      boolean().withDefault(const Constant(false))();
+
+  /// Cantidad fija en centimos cuando `useFixedTreatAmount` esta activo,
+  /// para los meses que no tengan su propio `Months.treatFixedCents`.
+  /// Null = todavia no se ha puesto ninguna (se trata como 0 hasta que
+  /// Pol la rellene en Ajustes > Margen de caprichos).
+  IntColumn get defaultTreatFixedCents => integer().nullable()();
 
   @override
   Set<Column> get primaryKey => {id};

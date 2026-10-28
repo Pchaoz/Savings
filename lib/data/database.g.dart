@@ -4079,6 +4079,21 @@ class $AppSettingsTable extends AppSettings
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _showUsageRateInsteadOfSavingsMeta =
+      const VerificationMeta('showUsageRateInsteadOfSavings');
+  @override
+  late final GeneratedColumn<bool> showUsageRateInsteadOfSavings =
+      GeneratedColumn<bool>(
+        'show_usage_rate_instead_of_savings',
+        aliasedName,
+        false,
+        type: DriftSqlType.bool,
+        requiredDuringInsert: false,
+        defaultConstraints: GeneratedColumn.constraintIsAlways(
+          'CHECK ("show_usage_rate_instead_of_savings" IN (0, 1))',
+        ),
+        defaultValue: const Constant(false),
+      );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -4090,6 +4105,7 @@ class $AppSettingsTable extends AppSettings
     appLockEnabled,
     appLockPinHash,
     appLockPinSalt,
+    showUsageRateInsteadOfSavings,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -4178,6 +4194,15 @@ class $AppSettingsTable extends AppSettings
         ),
       );
     }
+    if (data.containsKey('show_usage_rate_instead_of_savings')) {
+      context.handle(
+        _showUsageRateInsteadOfSavingsMeta,
+        showUsageRateInsteadOfSavings.isAcceptableOrUnknown(
+          data['show_usage_rate_instead_of_savings']!,
+          _showUsageRateInsteadOfSavingsMeta,
+        ),
+      );
+    }
     return context;
   }
 
@@ -4223,6 +4248,10 @@ class $AppSettingsTable extends AppSettings
         DriftSqlType.string,
         data['${effectivePrefix}app_lock_pin_salt'],
       ),
+      showUsageRateInsteadOfSavings: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}show_usage_rate_instead_of_savings'],
+      )!,
     );
   }
 
@@ -4278,6 +4307,14 @@ class AppSettingsRow extends DataClass implements Insertable<AppSettingsRow> {
   final bool appLockEnabled;
   final String? appLockPinHash;
   final String? appLockPinSalt;
+
+  /// En "Evolución del ahorro", si se muestra el % de sueldo utilizado
+  /// cada mes (true) o el % de ahorro (false, por defecto) -- pedido por
+  /// Pol el 27/10/2026: son el complementario el uno del otro, así que
+  /// no tiene sentido enseñar los dos a la vez, mejor un interruptor
+  /// global (igual que "Ahorro total incluye huchas") que decide cuál se
+  /// ve en toda la app.
+  final bool showUsageRateInsteadOfSavings;
   const AppSettingsRow({
     required this.id,
     this.defaultTreatRate,
@@ -4288,6 +4325,7 @@ class AppSettingsRow extends DataClass implements Insertable<AppSettingsRow> {
     required this.appLockEnabled,
     this.appLockPinHash,
     this.appLockPinSalt,
+    required this.showUsageRateInsteadOfSavings,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -4313,6 +4351,9 @@ class AppSettingsRow extends DataClass implements Insertable<AppSettingsRow> {
     if (!nullToAbsent || appLockPinSalt != null) {
       map['app_lock_pin_salt'] = Variable<String>(appLockPinSalt);
     }
+    map['show_usage_rate_instead_of_savings'] = Variable<bool>(
+      showUsageRateInsteadOfSavings,
+    );
     return map;
   }
 
@@ -4338,6 +4379,7 @@ class AppSettingsRow extends DataClass implements Insertable<AppSettingsRow> {
       appLockPinSalt: appLockPinSalt == null && nullToAbsent
           ? const Value.absent()
           : Value(appLockPinSalt),
+      showUsageRateInsteadOfSavings: Value(showUsageRateInsteadOfSavings),
     );
   }
 
@@ -4358,6 +4400,9 @@ class AppSettingsRow extends DataClass implements Insertable<AppSettingsRow> {
       appLockEnabled: serializer.fromJson<bool>(json['appLockEnabled']),
       appLockPinHash: serializer.fromJson<String?>(json['appLockPinHash']),
       appLockPinSalt: serializer.fromJson<String?>(json['appLockPinSalt']),
+      showUsageRateInsteadOfSavings: serializer.fromJson<bool>(
+        json['showUsageRateInsteadOfSavings'],
+      ),
     );
   }
   @override
@@ -4375,6 +4420,9 @@ class AppSettingsRow extends DataClass implements Insertable<AppSettingsRow> {
       'appLockEnabled': serializer.toJson<bool>(appLockEnabled),
       'appLockPinHash': serializer.toJson<String?>(appLockPinHash),
       'appLockPinSalt': serializer.toJson<String?>(appLockPinSalt),
+      'showUsageRateInsteadOfSavings': serializer.toJson<bool>(
+        showUsageRateInsteadOfSavings,
+      ),
     };
   }
 
@@ -4388,6 +4436,7 @@ class AppSettingsRow extends DataClass implements Insertable<AppSettingsRow> {
     bool? appLockEnabled,
     Value<String?> appLockPinHash = const Value.absent(),
     Value<String?> appLockPinSalt = const Value.absent(),
+    bool? showUsageRateInsteadOfSavings,
   }) => AppSettingsRow(
     id: id ?? this.id,
     defaultTreatRate: defaultTreatRate.present
@@ -4408,6 +4457,8 @@ class AppSettingsRow extends DataClass implements Insertable<AppSettingsRow> {
     appLockPinSalt: appLockPinSalt.present
         ? appLockPinSalt.value
         : this.appLockPinSalt,
+    showUsageRateInsteadOfSavings:
+        showUsageRateInsteadOfSavings ?? this.showUsageRateInsteadOfSavings,
   );
   AppSettingsRow copyWithCompanion(AppSettingsCompanion data) {
     return AppSettingsRow(
@@ -4436,6 +4487,9 @@ class AppSettingsRow extends DataClass implements Insertable<AppSettingsRow> {
       appLockPinSalt: data.appLockPinSalt.present
           ? data.appLockPinSalt.value
           : this.appLockPinSalt,
+      showUsageRateInsteadOfSavings: data.showUsageRateInsteadOfSavings.present
+          ? data.showUsageRateInsteadOfSavings.value
+          : this.showUsageRateInsteadOfSavings,
     );
   }
 
@@ -4452,7 +4506,10 @@ class AppSettingsRow extends DataClass implements Insertable<AppSettingsRow> {
           ..write('hasSeenTutorial: $hasSeenTutorial, ')
           ..write('appLockEnabled: $appLockEnabled, ')
           ..write('appLockPinHash: $appLockPinHash, ')
-          ..write('appLockPinSalt: $appLockPinSalt')
+          ..write('appLockPinSalt: $appLockPinSalt, ')
+          ..write(
+            'showUsageRateInsteadOfSavings: $showUsageRateInsteadOfSavings',
+          )
           ..write(')'))
         .toString();
   }
@@ -4468,6 +4525,7 @@ class AppSettingsRow extends DataClass implements Insertable<AppSettingsRow> {
     appLockEnabled,
     appLockPinHash,
     appLockPinSalt,
+    showUsageRateInsteadOfSavings,
   );
   @override
   bool operator ==(Object other) =>
@@ -4482,7 +4540,9 @@ class AppSettingsRow extends DataClass implements Insertable<AppSettingsRow> {
           other.hasSeenTutorial == this.hasSeenTutorial &&
           other.appLockEnabled == this.appLockEnabled &&
           other.appLockPinHash == this.appLockPinHash &&
-          other.appLockPinSalt == this.appLockPinSalt);
+          other.appLockPinSalt == this.appLockPinSalt &&
+          other.showUsageRateInsteadOfSavings ==
+              this.showUsageRateInsteadOfSavings);
 }
 
 class AppSettingsCompanion extends UpdateCompanion<AppSettingsRow> {
@@ -4495,6 +4555,7 @@ class AppSettingsCompanion extends UpdateCompanion<AppSettingsRow> {
   final Value<bool> appLockEnabled;
   final Value<String?> appLockPinHash;
   final Value<String?> appLockPinSalt;
+  final Value<bool> showUsageRateInsteadOfSavings;
   const AppSettingsCompanion({
     this.id = const Value.absent(),
     this.defaultTreatRate = const Value.absent(),
@@ -4505,6 +4566,7 @@ class AppSettingsCompanion extends UpdateCompanion<AppSettingsRow> {
     this.appLockEnabled = const Value.absent(),
     this.appLockPinHash = const Value.absent(),
     this.appLockPinSalt = const Value.absent(),
+    this.showUsageRateInsteadOfSavings = const Value.absent(),
   });
   AppSettingsCompanion.insert({
     this.id = const Value.absent(),
@@ -4516,6 +4578,7 @@ class AppSettingsCompanion extends UpdateCompanion<AppSettingsRow> {
     this.appLockEnabled = const Value.absent(),
     this.appLockPinHash = const Value.absent(),
     this.appLockPinSalt = const Value.absent(),
+    this.showUsageRateInsteadOfSavings = const Value.absent(),
   });
   static Insertable<AppSettingsRow> custom({
     Expression<int>? id,
@@ -4527,6 +4590,7 @@ class AppSettingsCompanion extends UpdateCompanion<AppSettingsRow> {
     Expression<bool>? appLockEnabled,
     Expression<String>? appLockPinHash,
     Expression<String>? appLockPinSalt,
+    Expression<bool>? showUsageRateInsteadOfSavings,
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
@@ -4540,6 +4604,8 @@ class AppSettingsCompanion extends UpdateCompanion<AppSettingsRow> {
       if (appLockEnabled != null) 'app_lock_enabled': appLockEnabled,
       if (appLockPinHash != null) 'app_lock_pin_hash': appLockPinHash,
       if (appLockPinSalt != null) 'app_lock_pin_salt': appLockPinSalt,
+      if (showUsageRateInsteadOfSavings != null)
+        'show_usage_rate_instead_of_savings': showUsageRateInsteadOfSavings,
     });
   }
 
@@ -4553,6 +4619,7 @@ class AppSettingsCompanion extends UpdateCompanion<AppSettingsRow> {
     Value<bool>? appLockEnabled,
     Value<String?>? appLockPinHash,
     Value<String?>? appLockPinSalt,
+    Value<bool>? showUsageRateInsteadOfSavings,
   }) {
     return AppSettingsCompanion(
       id: id ?? this.id,
@@ -4565,6 +4632,8 @@ class AppSettingsCompanion extends UpdateCompanion<AppSettingsRow> {
       appLockEnabled: appLockEnabled ?? this.appLockEnabled,
       appLockPinHash: appLockPinHash ?? this.appLockPinHash,
       appLockPinSalt: appLockPinSalt ?? this.appLockPinSalt,
+      showUsageRateInsteadOfSavings:
+          showUsageRateInsteadOfSavings ?? this.showUsageRateInsteadOfSavings,
     );
   }
 
@@ -4600,6 +4669,11 @@ class AppSettingsCompanion extends UpdateCompanion<AppSettingsRow> {
     if (appLockPinSalt.present) {
       map['app_lock_pin_salt'] = Variable<String>(appLockPinSalt.value);
     }
+    if (showUsageRateInsteadOfSavings.present) {
+      map['show_usage_rate_instead_of_savings'] = Variable<bool>(
+        showUsageRateInsteadOfSavings.value,
+      );
+    }
     return map;
   }
 
@@ -4616,7 +4690,10 @@ class AppSettingsCompanion extends UpdateCompanion<AppSettingsRow> {
           ..write('hasSeenTutorial: $hasSeenTutorial, ')
           ..write('appLockEnabled: $appLockEnabled, ')
           ..write('appLockPinHash: $appLockPinHash, ')
-          ..write('appLockPinSalt: $appLockPinSalt')
+          ..write('appLockPinSalt: $appLockPinSalt, ')
+          ..write(
+            'showUsageRateInsteadOfSavings: $showUsageRateInsteadOfSavings',
+          )
           ..write(')'))
         .toString();
   }
@@ -7833,6 +7910,7 @@ typedef $$AppSettingsTableCreateCompanionBuilder =
       Value<bool> appLockEnabled,
       Value<String?> appLockPinHash,
       Value<String?> appLockPinSalt,
+      Value<bool> showUsageRateInsteadOfSavings,
     });
 typedef $$AppSettingsTableUpdateCompanionBuilder =
     AppSettingsCompanion Function({
@@ -7845,6 +7923,7 @@ typedef $$AppSettingsTableUpdateCompanionBuilder =
       Value<bool> appLockEnabled,
       Value<String?> appLockPinHash,
       Value<String?> appLockPinSalt,
+      Value<bool> showUsageRateInsteadOfSavings,
     });
 
 class $$AppSettingsTableFilterComposer
@@ -7898,6 +7977,11 @@ class $$AppSettingsTableFilterComposer
 
   ColumnFilters<String> get appLockPinSalt => $composableBuilder(
     column: $table.appLockPinSalt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get showUsageRateInsteadOfSavings => $composableBuilder(
+    column: $table.showUsageRateInsteadOfSavings,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -7956,6 +8040,11 @@ class $$AppSettingsTableOrderingComposer
     column: $table.appLockPinSalt,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<bool> get showUsageRateInsteadOfSavings => $composableBuilder(
+    column: $table.showUsageRateInsteadOfSavings,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$AppSettingsTableAnnotationComposer
@@ -8010,6 +8099,11 @@ class $$AppSettingsTableAnnotationComposer
     column: $table.appLockPinSalt,
     builder: (column) => column,
   );
+
+  GeneratedColumn<bool> get showUsageRateInsteadOfSavings => $composableBuilder(
+    column: $table.showUsageRateInsteadOfSavings,
+    builder: (column) => column,
+  );
 }
 
 class $$AppSettingsTableTableManager
@@ -8053,6 +8147,8 @@ class $$AppSettingsTableTableManager
                 Value<bool> appLockEnabled = const Value.absent(),
                 Value<String?> appLockPinHash = const Value.absent(),
                 Value<String?> appLockPinSalt = const Value.absent(),
+                Value<bool> showUsageRateInsteadOfSavings =
+                    const Value.absent(),
               }) => AppSettingsCompanion(
                 id: id,
                 defaultTreatRate: defaultTreatRate,
@@ -8063,6 +8159,7 @@ class $$AppSettingsTableTableManager
                 appLockEnabled: appLockEnabled,
                 appLockPinHash: appLockPinHash,
                 appLockPinSalt: appLockPinSalt,
+                showUsageRateInsteadOfSavings: showUsageRateInsteadOfSavings,
               ),
           createCompanionCallback:
               ({
@@ -8076,6 +8173,8 @@ class $$AppSettingsTableTableManager
                 Value<bool> appLockEnabled = const Value.absent(),
                 Value<String?> appLockPinHash = const Value.absent(),
                 Value<String?> appLockPinSalt = const Value.absent(),
+                Value<bool> showUsageRateInsteadOfSavings =
+                    const Value.absent(),
               }) => AppSettingsCompanion.insert(
                 id: id,
                 defaultTreatRate: defaultTreatRate,
@@ -8086,6 +8185,7 @@ class $$AppSettingsTableTableManager
                 appLockEnabled: appLockEnabled,
                 appLockPinHash: appLockPinHash,
                 appLockPinSalt: appLockPinSalt,
+                showUsageRateInsteadOfSavings: showUsageRateInsteadOfSavings,
               ),
           withReferenceMapper: (p0) => p0
               .map((e) => (e.readTable(table), BaseReferences(db, table, e)))

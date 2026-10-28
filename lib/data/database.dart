@@ -43,7 +43,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.forTesting(super.executor);
 
   @override
-  int get schemaVersion => 13;
+  int get schemaVersion => 14;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -169,6 +169,18 @@ class AppDatabase extends _$AppDatabase {
           // pantalla sin que el usuario lo pida en Ajustes.
           if (from < 13) {
             await m.addColumn(appSettings, appSettings.showUsageRateInsteadOfSavings);
+          }
+          // v14: caprichos con cantidad FIJA en vez de %, retomado el
+          // 28/10/2026 junto con el % propio por mes (propuesto el
+          // 08/10/2026, pospuesto hasta validar la 1.9). Interruptor
+          // global + valor por defecto global, y el equivalente de
+          // `Months.treatRate` para el modo de cantidad fija. Por
+          // defecto `useFixedTreatAmount` = false, asi que ninguna
+          // instalacion existente cambia de modo sin que Pol lo pida.
+          if (from < 14) {
+            await m.addColumn(appSettings, appSettings.useFixedTreatAmount);
+            await m.addColumn(appSettings, appSettings.defaultTreatFixedCents);
+            await m.addColumn(months, months.treatFixedCents);
           }
         },
       );

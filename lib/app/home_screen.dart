@@ -19,6 +19,7 @@ import '../core/money.dart';
 import '../core/theme/tokens.dart';
 import '../core/treat_widget_bridge.dart';
 import '../data/database.dart';
+import '../domain/engine/month_calculator.dart' show kDefaultTreatRate;
 import '../domain/models/models.dart';
 import 'add_expense_screen.dart';
 import 'coach_mark_overlay.dart';
@@ -56,6 +57,26 @@ class HomeScreen extends ConsumerWidget {
     final isCurrentMonth = selectedYearMonth ==
         currentYearMonth(monthStartDay: appSettings?.monthStartDay ?? 1);
     final monthResult = ref.watch(monthResultProvider(selectedYearMonth));
+    // % de caprichos de ESTE mes en concreto (pedido por Pol el
+    // 28/10/2026): si no tiene uno propio puesto, sigue el % global de
+    // Ajustes -- ver `monthTreatRateProvider` y
+    // `SavingsRepository.monthTreatRateFor`.
+    final monthTreatRateOverride =
+        ref.watch(monthTreatRateProvider(selectedYearMonth)).value;
+    final effectiveTreatRate =
+        monthTreatRateOverride ?? (appSettings?.defaultTreatRate ?? kDefaultTreatRate);
+    // Caprichos con cantidad FIJA en vez de % (retomado el 28/10/2026,
+    // propuesto el 08/10/2026): interruptor global, mismo patron de
+    // mes-propio-o-global que el % de arriba -- ver
+    // `monthTreatFixedCentsProvider`/`SavingsRepository.monthTreatFixedCentsFor`.
+    final useFixedTreatAmount = appSettings?.useFixedTreatAmount ?? false;
+    final monthTreatFixedOverride =
+        ref.watch(monthTreatFixedCentsProvider(selectedYearMonth)).value;
+    final effectiveTreatFixedCents =
+        monthTreatFixedOverride ?? (appSettings?.defaultTreatFixedCents ?? 0);
+    final treatRateLabel = useFixedTreatAmount
+        ? formatCents(effectiveTreatFixedCents)
+        : '${(effectiveTreatRate * 100).round()} %';
     // Solo tiene sentido "lo que aun no ha llegado" mirando el mes en
     // curso -- ver `pendingFixedExpensesProvider`.
     final pendingFixedExpenses =
@@ -247,6 +268,13 @@ class HomeScreen extends ConsumerWidget {
                     key: _treatBagCardKey,
                     result: r,
                     reservedCents: pendingFixedExpenses,
+                    rateLabel: treatRateLabel,
+                    onEditRate: () => _openMonthTreatRateSheet(
+                      context,
+                      ref,
+                      selectedYearMonth,
+                      useFixedAmount: useFixedTreatAmount,
+                    ),
                   ),
                   const SizedBox(height: 16),
                   Text('Patrimonio total: ${formatCents(r.netWorthCents)}', style: T.meta),
@@ -309,7 +337,13 @@ class HomeScreen extends ConsumerWidget {
 /// ahora no se usaba. Muestra el importe grande de siempre más, debajo,
 /// una barra de cuánto llevas gastado del presupuesto disponible.
 class _TreatBagCard extends StatelessWidget {
-  const _TreatBagCard({super.key, required this.result, this.reservedCents = 0});
+  const _TreatBagCard({
+    super.key,
+    required this.result,
+    this.reservedCents = 0,
+    this.rateLabel,
+    this.onEditRate,
+  });
 
   final MonthResult result;
 
@@ -318,6 +352,18 @@ class _TreatBagCard extends StatelessWidget {
   /// que se MUESTRA, sin tocar `result` (el motor sigue calculando con
   /// dinero real de verdad). 0 en cualquier mes que no sea el actual.
   final int reservedCents;
+
+  /// El margen de caprichos que se esta usando ESTE mes (propio o, en
+  /// su defecto, el global de Ajustes), ya formateado -- "10 %" en modo
+  /// porcentaje o "50,00 €" en modo cantidad fija (pedido por Pol el
+  /// 28/10/2026, modo cantidad fija retomado el mismo dia). Null
+  /// mientras `appSettingsProvider` todavia no ha cargado.
+  final String? rateLabel;
+
+  /// Abre la hoja para fijar (o quitar) el margen propio de este mes.
+  /// Null si todavia no se sabe el margen (ver [rateLabel]) -- no tiene
+  /// sentido ofrecer editar algo que ni se ha podido mostrar.
+  final VoidCallback? onEditRate;
 
   @override
   Widget build(BuildContext context) {
@@ -337,7 +383,30 @@ class _TreatBagCard extends StatelessWidget {
       ),
       child: Column(
         children: [
-          const Text('A CAPRICHOS', style: T.eyebrow),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              const Text('A CAPRICHOS', style: T.eyebrow),
+              if (rateLabel != null && onEditRate != null) ...[
+                const SizedBox(width: 8),
+                InkWell(
+                  onTap: onEditRate,
+                  borderRadius: BorderRadius.circular(R.container),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(rateLabel!, style: T.eyebrow),
+                        const SizedBox(width: 2),
+                        const Icon(Icons.edit, size: 12),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
           const SizedBox(height: 4),
           Text(
             formatCents(displayClosing),
@@ -671,6 +740,310 @@ class _PocketPickerSheet extends ConsumerWidget {
                 subtitle: Text(formatCents(balancesAsync.value?[pocket.id] ?? 0)),
                 onTap: () => Navigator.of(context).pop(pocket),
               ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Abre la hoja para fijar (o quitar) el % de caprichos propio de
+/// [yearMonth] -- pedido por Pol el 28/10/2026 (ver nota en
+/// `_TreatBagCard` y `SavingsRepository.setMonthTreatRate`).
+Future<void> _openMonthTreatRateSheet(
+  BuildContext context,
+  WidgetRef ref,
+  String yearMonth, {
+  required bool useFixedAmount,
+}) {
+  return showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    backgroundColor: C.surface,
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(R.container)),
+    ),
+    builder: (_) => useFixedAmount
+        ? _MonthTreatFixedAmountSheet(yearMonth: yearMonth)
+        : _MonthTreatRateSheet(yearMonth: yearMonth),
+  );
+}
+
+/// Hoja para fijar el % de caprichos SOLO de [yearMonth] -- a diferencia
+/// de la de Ajustes > Margen de caprichos (`_TreatRateSheet` en
+/// `settings_screen.dart`), que cambia el valor por defecto de TODOS los
+/// meses que no tengan ya uno propio. Pedido por Pol el 28/10/2026: subir
+/// el % global para un mes en el que cobró más dejaba en números rojos
+/// cualquier mes anterior que ya hubiera gastado más caprichos de los
+/// que el % nuevo (más bajo que el que tenía puesto antes) le dejaría --
+/// fijar un % propio de un mes concreto no toca ningún otro mes, porque
+/// `Months.treatRate` ya se lee con prioridad sobre el global en la
+/// cadena de cálculo (`SavingsRepository.monthResult`).
+///
+/// El campo vacío significa "sin % propio, usa el global" -- a propósito
+/// distinto de la hoja de Ajustes, donde vacío es "vuelve al 10 % de
+/// fábrica": aquí "vacío" tiene que poder significar "seguir el % global
+/// que sea en cada momento", no un número fijo.
+class _MonthTreatRateSheet extends ConsumerStatefulWidget {
+  const _MonthTreatRateSheet({required this.yearMonth});
+
+  final String yearMonth;
+
+  @override
+  ConsumerState<_MonthTreatRateSheet> createState() => _MonthTreatRateSheetState();
+}
+
+class _MonthTreatRateSheetState extends ConsumerState<_MonthTreatRateSheet> {
+  final _controller = TextEditingController();
+  bool _prefilled = false;
+  bool _saving = false;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  double? _parsePercent(String input) {
+    final trimmed = input.trim();
+    if (trimmed.isEmpty) return null;
+    final normalized = trimmed.replaceAll(',', '.');
+    final value = double.tryParse(normalized);
+    if (value == null || value < 0) return null;
+    return value / 100;
+  }
+
+  Future<void> _save() async {
+    final rate = _parsePercent(_controller.text);
+    setState(() => _saving = true);
+
+    await ref.read(repositoryProvider).setMonthTreatRate(
+          yearMonth: widget.yearMonth,
+          rate: rate,
+        );
+    ref.invalidate(monthTreatRateProvider);
+    ref.invalidate(monthResultProvider);
+
+    if (mounted) Navigator.of(context).pop();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final overrideAsync = ref.watch(monthTreatRateProvider(widget.yearMonth));
+    final globalPercent =
+        ((ref.watch(appSettingsProvider).value?.defaultTreatRate ?? kDefaultTreatRate) * 100)
+            .round();
+
+    overrideAsync.whenData((override) {
+      if (!_prefilled) {
+        _prefilled = true;
+        if (override != null) {
+          _controller.text = (override * 100).round().toString();
+        }
+      }
+    });
+
+    final hasOwnRate = overrideAsync.value != null;
+
+    return SafeArea(
+      top: false,
+      child: SingleChildScrollView(
+        padding: EdgeInsets.fromLTRB(
+          20,
+          20,
+          20,
+          MediaQuery.of(context).viewInsets.bottom + 20,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              '% DE CAPRICHOS DE ${_formatYearMonth(widget.yearMonth).toUpperCase()}',
+              style: T.eyebrow,
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'Solo cambia este mes -- los demás siguen con su propio % '
+              'o con el global ($globalPercent % ahora mismo). Déjalo en '
+              'blanco para que este mes también siga el global.',
+              style: T.meta,
+            ),
+            const SizedBox(height: 16),
+            TextField(
+              controller: _controller,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              style: T.amountLarge,
+              onChanged: (_) => setState(() {}),
+              decoration: const InputDecoration(suffixText: '%'),
+            ),
+            const SizedBox(height: 20),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton(
+                onPressed: !_saving ? _save : null,
+                child: _saving
+                    ? const SizedBox(
+                        height: 20,
+                        width: 20,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Text('Guardar'),
+              ),
+            ),
+            if (hasOwnRate) ...[
+              const SizedBox(height: 8),
+              SizedBox(
+                width: double.infinity,
+                child: TextButton(
+                  onPressed: !_saving
+                      ? () {
+                          _controller.clear();
+                          _save();
+                        }
+                      : null,
+                  child: const Text('Quitar el % propio de este mes'),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Igual que [_MonthTreatRateSheet] pero para el modo de cantidad fija
+/// (`AppSettings.useFixedTreatAmount`, retomado el 28/10/2026): guarda en
+/// centimos en `Months.treatFixedCents`. Mismo significado del campo
+/// vacío que la hoja del %: "sin cantidad propia, sigue la global de
+/// Ajustes" -- a diferencia de la hoja global equivalente
+/// (`_TreatFixedAmountSheet` en `settings_screen.dart`), donde vacío
+/// vuelve a 0.
+class _MonthTreatFixedAmountSheet extends ConsumerStatefulWidget {
+  const _MonthTreatFixedAmountSheet({required this.yearMonth});
+
+  final String yearMonth;
+
+  @override
+  ConsumerState<_MonthTreatFixedAmountSheet> createState() =>
+      _MonthTreatFixedAmountSheetState();
+}
+
+class _MonthTreatFixedAmountSheetState
+    extends ConsumerState<_MonthTreatFixedAmountSheet> {
+  final _controller = TextEditingController();
+  bool _prefilled = false;
+  bool _saving = false;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  int? _parseEuros(String input) {
+    final trimmed = input.trim();
+    if (trimmed.isEmpty) return null;
+    final normalized = trimmed.replaceAll(',', '.');
+    final value = double.tryParse(normalized);
+    if (value == null || value < 0) return null;
+    return (value * 100).round();
+  }
+
+  Future<void> _save() async {
+    final cents = _parseEuros(_controller.text);
+    setState(() => _saving = true);
+
+    await ref.read(repositoryProvider).setMonthTreatFixedCents(
+          yearMonth: widget.yearMonth,
+          cents: cents,
+        );
+    ref.invalidate(monthTreatFixedCentsProvider);
+    ref.invalidate(monthResultProvider);
+
+    if (mounted) Navigator.of(context).pop();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final overrideAsync = ref.watch(monthTreatFixedCentsProvider(widget.yearMonth));
+    final globalLabel = formatCents(
+      ref.watch(appSettingsProvider).value?.defaultTreatFixedCents ?? 0,
+    );
+
+    overrideAsync.whenData((override) {
+      if (!_prefilled) {
+        _prefilled = true;
+        if (override != null && override > 0) {
+          _controller.text = (override / 100).toStringAsFixed(2).replaceAll('.', ',');
+        }
+      }
+    });
+
+    final hasOwnAmount = overrideAsync.value != null;
+
+    return SafeArea(
+      top: false,
+      child: SingleChildScrollView(
+        padding: EdgeInsets.fromLTRB(
+          20,
+          20,
+          20,
+          MediaQuery.of(context).viewInsets.bottom + 20,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'CAPRICHOS DE ${_formatYearMonth(widget.yearMonth).toUpperCase()}',
+              style: T.eyebrow,
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'Solo cambia este mes -- los demás siguen con su propia '
+              'cantidad o con la global ($globalLabel ahora mismo). '
+              'Déjalo en blanco para que este mes también siga la global.',
+              style: T.meta,
+            ),
+            const SizedBox(height: 16),
+            TextField(
+              controller: _controller,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              style: T.amountLarge,
+              onChanged: (_) => setState(() {}),
+              decoration: const InputDecoration(suffixText: '€'),
+            ),
+            const SizedBox(height: 20),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton(
+                onPressed: !_saving ? _save : null,
+                child: _saving
+                    ? const SizedBox(
+                        height: 20,
+                        width: 20,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Text('Guardar'),
+              ),
+            ),
+            if (hasOwnAmount) ...[
+              const SizedBox(height: 8),
+              SizedBox(
+                width: double.infinity,
+                child: TextButton(
+                  onPressed: !_saving
+                      ? () {
+                          _controller.clear();
+                          _save();
+                        }
+                      : null,
+                  child: const Text('Quitar la cantidad propia de este mes'),
+                ),
+              ),
+            ],
           ],
         ),
       ),
