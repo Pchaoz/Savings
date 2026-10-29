@@ -197,9 +197,44 @@ void main() {
         pocketId: pocketId,
       );
 
-      await repo.updateTransaction(transactionId: vuelosId, categoryId: viajes, amountCents: 65000);
+      await repo.updateTransaction(
+        transactionId: vuelosId,
+        categoryId: viajes,
+        amountCents: 65000,
+        date: DateTime(2026, 8, 15),
+      );
 
       expect((await repo.pocketBalances())[pocketId], 35000);
+    });
+
+    test('editar la fecha mueve el movimiento de un mes a otro (29/10/2026)', () async {
+      final comida = await categoryIdOf('Comida / Supermercado');
+
+      final txId = await repo.addTransaction(
+        categoryId: comida,
+        amountCents: 3000,
+        date: DateTime(2026, 8, 20),
+      );
+
+      final agostoAntes = await repo.monthResult('2026-08');
+      final septiembreAntes = await repo.monthResult('2026-09');
+      expect(agostoAntes.variableCents, 3000);
+      expect(septiembreAntes.variableCents, 0);
+
+      await repo.updateTransaction(
+        transactionId: txId,
+        categoryId: comida,
+        amountCents: 3000,
+        date: DateTime(2026, 9, 5),
+      );
+
+      final agostoDespues = await repo.monthResult('2026-08');
+      final septiembreDespues = await repo.monthResult('2026-09');
+
+      // Agosto deja de verlo...
+      expect(agostoDespues.variableCents, 0);
+      // ...y septiembre pasa a verlo -- sin tener que tocar nada mas.
+      expect(septiembreDespues.variableCents, 3000);
     });
 
     test('borrar (y deshacer) le devuelve, y le vuelve a quitar, el dinero a la hucha', () async {

@@ -285,16 +285,31 @@ class SavingsRepository {
     return transactionId;
   }
 
-  /// Edita importe/categoria/nota de un movimiento normal (doc 08: "si
-  /// apuntaste mal el importe o la categoria, no elimines, edita"). La
-  /// fecha NO se toca aqui a proposito — es la fecha en la que ocurrio de
-  /// verdad, y cambiarla de sitio moveria el gasto a otro mes sin que esa
-  /// fuera la intencion. Nunca se llama sobre una devolucion ni sobre un
-  /// movimiento ya devuelto (la UI lo impide, ver movements_screen.dart).
+  /// Edita importe/categoria/fecha/nota de un movimiento normal (doc 08:
+  /// "si apuntaste mal el importe o la categoria, no elimines, edita").
+  /// Nunca se llama sobre una devolucion ni sobre un movimiento ya
+  /// devuelto (la UI lo impide, ver movements_screen.dart).
+  ///
+  /// [date] se puede mover a cualquier mes anterior a proposito --
+  /// originalmente esto estaba bloqueado (la fecha "no se tocaba aqui a
+  /// proposito"), pero Pol pidio poder hacerlo el 29/10/2026: "se me
+  /// olvido apuntar un gasto de ayer o antes de ayer con su fecha real".
+  /// La app recalcula TODO siempre (regla de oro), asi que mover un
+  /// movimiento de mes no rompe ningun invariante -- el patrimonio total
+  /// sigue siendo exactamente saldo inicial + flujo real, mande lo que
+  /// mande ese movimiento. Si el mes de origen ya habia resuelto su
+  /// sobrante de caprichos (ver `Months.treatSweepResolvedCents`) con un
+  /// numero que ya no cuadra con el nuevo cierre de ese mes, la bolsa de
+  /// caprichos del mes afectado puede pasar a numeros rojos -- a
+  /// proposito: es el mismo aviso honesto que ya existe para cualquier
+  /// otro sobregasto (`capricho mayor que la bolsa`), no un estado de
+  /// error. El limite lo pone la UI (`EditMovementScreen`): no deja
+  /// elegir una fecha futura.
   Future<void> updateTransaction({
     required int transactionId,
     required int categoryId,
     required int amountCents,
+    required DateTime date,
     String? note,
   }) async {
     await _db.transaction(() async {
@@ -302,18 +317,19 @@ class SavingsRepository {
         TransactionsCompanion(
           categoryId: Value(categoryId),
           amountCents: Value(amountCents),
+          date: Value(date),
           note: Value(note),
         ),
       );
       // Si este gasto se pago con una hucha, el movimiento de retirada
       // enlazado (`relatedTransactionId`) tiene que reflejar el importe
-      // corregido, o el saldo de la hucha quedaria descuadrado con lo
-      // que dice el gasto de verdad. No pasa nada si no hay ninguno
-      // enlazado (gasto normal): el `where` no encuentra filas y esto no
-      // hace nada.
+      // Y la fecha corregidos, o el saldo/historial de la hucha
+      // quedaria descuadrado con lo que dice el gasto de verdad. No
+      // pasa nada si no hay ninguno enlazado (gasto normal): el `where`
+      // no encuentra filas y esto no hace nada.
       await (_db.update(_db.pocketMovements)
             ..where((m) => m.relatedTransactionId.equals(transactionId)))
-          .write(PocketMovementsCompanion(amountCents: Value(-amountCents)));
+          .write(PocketMovementsCompanion(amountCents: Value(-amountCents), date: Value(date)));
     });
   }
 

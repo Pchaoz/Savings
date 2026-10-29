@@ -29,6 +29,15 @@ tres números más el número de build (p. ej. "1.6.0+7").
   tarjetas nuevas para ver de un vistazo cuál fue tu mejor y tu peor
   mes.
 
+## [1.11] - 2026-10-29
+
+### Añadido
+- Ahora se puede editar la fecha de cualquier movimiento (en "Editar
+  movimiento", junto al importe) -- incluso moviéndolo a otro mes, por
+  si se te olvidó apuntar un gasto el mismo día. Al guardar, si cambia
+  de mes, un aviso confirma a cuál se ha movido. Único límite: no se
+  puede poner una fecha futura.
+
 ## [1.10] - 2026-10-28
 
 ### Añadido

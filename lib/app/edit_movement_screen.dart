@@ -3,11 +3,21 @@
 /// teclado y selector de categoria que "Nuevo gasto", pero pre-rellenado
 /// y sin accesos rapidos (no tienen sentido al editar).
 ///
-/// La fecha original no se puede tocar aqui a proposito: es la fecha en
-/// la que ocurrio de verdad, y este flujo no es para mover un movimiento
-/// de un mes a otro. Tampoco se llega nunca a esta pantalla desde una
-/// devolucion ni desde un movimiento ya devuelto (movements_screen.dart
-/// no lo permite deslizar).
+/// La fecha SI se puede tocar (pedido por Pol el 29/10/2026: "se me
+/// olvido apuntar un gasto de ayer o antes de ayer con su fecha real"),
+/// incluso moviendo el movimiento a otro mes -- la regla de oro de la
+/// app (recalcular todo siempre) hace que esto sea seguro: el
+/// patrimonio total nunca deja de ser saldo inicial + flujo real, mande
+/// lo que mande este movimiento. Unico limite: no se puede poner una
+/// fecha futura (un gasto ya pasado no puede ser "de mañana"). Si el mes
+/// de origen ya habia resuelto su sobrante de caprichos con un numero
+/// que deja de cuadrar, la bolsa de ese mes puede pasar a numeros rojos
+/// -- a proposito, el mismo aviso honesto que ya existe para cualquier
+/// sobregasto (ver `SavingsRepository.updateTransaction`).
+///
+/// Tampoco se llega nunca a esta pantalla desde una devolucion ni desde
+/// un movimiento ya devuelto (movements_screen.dart no lo permite
+/// deslizar).
 library;
 
 import 'package:flutter/material.dart';
@@ -31,6 +41,7 @@ class EditMovementScreen extends ConsumerStatefulWidget {
 class _EditMovementScreenState extends ConsumerState<EditMovementScreen> {
   late final CentsInput _input;
   late final TextEditingController _noteController;
+  late DateTime _date;
   CategoryRow? _selectedCategory;
   bool _saving = false;
 
@@ -40,6 +51,31 @@ class _EditMovementScreenState extends ConsumerState<EditMovementScreen> {
     final tx = widget.movement.transaction;
     _input = CentsInput(tx.amountCents.abs());
     _noteController = TextEditingController(text: tx.note ?? '');
+    _date = tx.date;
+  }
+
+  /// Solo cambia el dia/mes/año -- conserva la hora original del
+  /// movimiento (no importa para los calculos, que son por dia, pero
+  /// evita reordenar sin querer el historial dentro del mismo dia).
+  Future<void> _pickDate() async {
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _date,
+      firstDate: DateTime(2000),
+      lastDate: DateTime.now(),
+      helpText: 'Fecha del movimiento',
+    );
+    if (picked == null) return;
+    setState(() {
+      _date = DateTime(
+        picked.year,
+        picked.month,
+        picked.day,
+        _date.hour,
+        _date.minute,
+        _date.second,
+      );
+    });
   }
 
   @override
@@ -56,11 +92,17 @@ class _EditMovementScreenState extends ConsumerState<EditMovementScreen> {
 
     final category = _selectedCategory ?? widget.movement.category;
     final note = _noteController.text.trim();
+    final monthStartDay = ref.read(appSettingsProvider).value?.monthStartDay ?? 1;
+    final originalYearMonth =
+        SavingsRepository.yearMonthOf(widget.movement.transaction.date, monthStartDay);
+    final newYearMonth = SavingsRepository.yearMonthOf(_date, monthStartDay);
+    final movedMonth = newYearMonth != originalYearMonth;
 
     await ref.read(repositoryProvider).updateTransaction(
           transactionId: widget.movement.transaction.id,
           categoryId: category.id,
           amountCents: _input.cents,
+          date: _date,
           note: note.isEmpty ? null : note,
         );
 
@@ -68,9 +110,9 @@ class _EditMovementScreenState extends ConsumerState<EditMovementScreen> {
     ref.invalidate(monthMovementsProvider);
 
     // Si este gasto se pago con una hucha, `updateTransaction` tambien
-    // corrigio el importe del movimiento de esa hucha (ver el repositorio)
-    // — hay que invalidar sus providers tambien para que se note al
-    // volver atras.
+    // corrigio el importe (y la fecha) del movimiento de esa hucha (ver
+    // el repositorio) — hay que invalidar sus providers tambien para
+    // que se note al volver atras.
     final pocketId = widget.movement.transaction.paidFromPocketId;
     if (pocketId != null) {
       ref.invalidate(pocketBalancesProvider);
@@ -78,13 +120,25 @@ class _EditMovementScreenState extends ConsumerState<EditMovementScreen> {
       ref.invalidate(totalPocketsCentsProvider);
     }
 
-    if (mounted) Navigator.of(context).pop();
+    if (!mounted) return;
+    // Capturado ANTES de cerrar la pantalla (no despues de `pop()`): el
+    // `context` de este State deja de ser seguro de usar en cuanto esta
+    // pantalla empieza a desmontarse, pero el `ScaffoldMessengerState`
+    // de mas arriba (compartido con Movimientos) sigue siendo valido.
+    final messenger = movedMonth ? ScaffoldMessenger.of(context) : null;
+    Navigator.of(context).pop();
+    // Aviso solo cuando de verdad cambia de mes (pedido por Pol el
+    // 29/10/2026 al preguntarle por los limites de esta funcion): asi
+    // queda claro que el movimiento ya no esta en el mes que se estaba
+    // mirando, sin tener que ir a Movimientos a comprobarlo.
+    messenger?.showSnackBar(
+      SnackBar(content: Text('Movido a ${_formatYearMonth(newYearMonth)}')),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final categoriesAsync = ref.watch(visibleCategoriesProvider);
-    final tx = widget.movement.transaction;
 
     return Scaffold(
       appBar: AppBar(title: const Text('Editar movimiento')),
@@ -97,7 +151,21 @@ class _EditMovementScreenState extends ConsumerState<EditMovementScreen> {
           child: Column(
             children: [
               const SizedBox(height: 12),
-              Text(_formatDate(tx.date), style: T.meta),
+              InkWell(
+                onTap: _pickDate,
+                borderRadius: BorderRadius.circular(R.container),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(_formatDate(_date), style: T.meta),
+                      const SizedBox(width: 4),
+                      const Icon(Icons.edit, size: 14),
+                    ],
+                  ),
+                ),
+              ),
               const SizedBox(height: 8),
               Text(_input.display, style: T.hero, textAlign: TextAlign.center),
               const Text('EUR', style: T.eyebrow, textAlign: TextAlign.center),
@@ -187,6 +255,17 @@ const _meses = [
 ];
 
 String _formatDate(DateTime d) => '${d.day} de ${_meses[d.month - 1]}';
+
+/// "2026-09" -> "septiembre 2026", para el aviso de "Movido a..." al
+/// editar una fecha que cambia de mes (29/10/2026). Se duplica a
+/// proposito en vez de compartir una funcion comun -- mismo convenio que
+/// el resto de pantallas (ver `movements_screen.dart`,
+/// `savings_chart_screen.dart`...).
+String _formatYearMonth(String yearMonth) {
+  final parts = yearMonth.split('-');
+  final month = int.parse(parts[1]);
+  return '${_meses[month - 1]} ${parts[0]}';
+}
 
 /// Identico al de "Nuevo gasto"; se duplica a proposito (es un widget
 /// pequeño y privado) para no acoplar las dos pantallas entre si.

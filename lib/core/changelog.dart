@@ -35,6 +35,18 @@ class ChangelogEntry {
 
 const appChangelog = <ChangelogEntry>[
   ChangelogEntry(
+    version: '1.11',
+    date: '29/10/2026',
+    changes: [
+      'Ahora se puede editar la fecha de cualquier movimiento (en '
+          '"Editar movimiento", junto al importe) -- incluso moviendolo '
+          'a otro mes, por si se te olvido apuntar un gasto el mismo '
+          'dia. Al guardar, si cambia de mes, un aviso confirma a cual '
+          'se ha movido. Unico limite: no se puede poner una fecha '
+          'futura.',
+    ],
+  ),
+  ChangelogEntry(
     version: '1.10',
     date: '28/10/2026',
     changes: [
