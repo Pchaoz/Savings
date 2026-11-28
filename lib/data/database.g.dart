@@ -1765,6 +1765,17 @@ class $MonthsTable extends Months with TableInfo<$MonthsTable, MonthRow> {
         type: DriftSqlType.int,
         requiredDuringInsert: false,
       );
+  static const VerificationMeta _treatFixedCentsMeta = const VerificationMeta(
+    'treatFixedCents',
+  );
+  @override
+  late final GeneratedColumn<int> treatFixedCents = GeneratedColumn<int>(
+    'treat_fixed_cents',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     yearMonth,
@@ -1772,6 +1783,7 @@ class $MonthsTable extends Months with TableInfo<$MonthsTable, MonthRow> {
     openingBalanceCents,
     openingBalanceAdjustmentCents,
     treatSweepResolvedCents,
+    treatFixedCents,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -1826,6 +1838,15 @@ class $MonthsTable extends Months with TableInfo<$MonthsTable, MonthRow> {
         ),
       );
     }
+    if (data.containsKey('treat_fixed_cents')) {
+      context.handle(
+        _treatFixedCentsMeta,
+        treatFixedCents.isAcceptableOrUnknown(
+          data['treat_fixed_cents']!,
+          _treatFixedCentsMeta,
+        ),
+      );
+    }
     return context;
   }
 
@@ -1854,6 +1875,10 @@ class $MonthsTable extends Months with TableInfo<$MonthsTable, MonthRow> {
       treatSweepResolvedCents: attachedDatabase.typeMapping.read(
         DriftSqlType.int,
         data['${effectivePrefix}treat_sweep_resolved_cents'],
+      ),
+      treatFixedCents: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}treat_fixed_cents'],
       ),
     );
   }
@@ -1898,12 +1923,19 @@ class MonthRow extends DataClass implements Insertable<MonthRow> {
   /// "Acumular" NO suma aqui a proposito: no mueve nada, asi que no hay
   /// riesgo de duplicar si se vuelve a preguntar despues de acumular.
   final int? treatSweepResolvedCents;
+
+  /// Igual que [treatRate] pero para el modo de cantidad FIJA en vez de
+  /// %  (`AppSettings.useFixedTreatAmount`, v1.10, 28/10/2026): sobrescribe
+  /// para este mes concreto la cantidad fija global
+  /// `AppSettings.defaultTreatFixedCents`. Null = sigue la global.
+  final int? treatFixedCents;
   const MonthRow({
     required this.yearMonth,
     this.treatRate,
     this.openingBalanceCents,
     this.openingBalanceAdjustmentCents,
     this.treatSweepResolvedCents,
+    this.treatFixedCents,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -1925,6 +1957,9 @@ class MonthRow extends DataClass implements Insertable<MonthRow> {
         treatSweepResolvedCents,
       );
     }
+    if (!nullToAbsent || treatFixedCents != null) {
+      map['treat_fixed_cents'] = Variable<int>(treatFixedCents);
+    }
     return map;
   }
 
@@ -1944,6 +1979,9 @@ class MonthRow extends DataClass implements Insertable<MonthRow> {
       treatSweepResolvedCents: treatSweepResolvedCents == null && nullToAbsent
           ? const Value.absent()
           : Value(treatSweepResolvedCents),
+      treatFixedCents: treatFixedCents == null && nullToAbsent
+          ? const Value.absent()
+          : Value(treatFixedCents),
     );
   }
 
@@ -1964,6 +2002,7 @@ class MonthRow extends DataClass implements Insertable<MonthRow> {
       treatSweepResolvedCents: serializer.fromJson<int?>(
         json['treatSweepResolvedCents'],
       ),
+      treatFixedCents: serializer.fromJson<int?>(json['treatFixedCents']),
     );
   }
   @override
@@ -1979,6 +2018,7 @@ class MonthRow extends DataClass implements Insertable<MonthRow> {
       'treatSweepResolvedCents': serializer.toJson<int?>(
         treatSweepResolvedCents,
       ),
+      'treatFixedCents': serializer.toJson<int?>(treatFixedCents),
     };
   }
 
@@ -1988,6 +2028,7 @@ class MonthRow extends DataClass implements Insertable<MonthRow> {
     Value<int?> openingBalanceCents = const Value.absent(),
     Value<int?> openingBalanceAdjustmentCents = const Value.absent(),
     Value<int?> treatSweepResolvedCents = const Value.absent(),
+    Value<int?> treatFixedCents = const Value.absent(),
   }) => MonthRow(
     yearMonth: yearMonth ?? this.yearMonth,
     treatRate: treatRate.present ? treatRate.value : this.treatRate,
@@ -2000,6 +2041,9 @@ class MonthRow extends DataClass implements Insertable<MonthRow> {
     treatSweepResolvedCents: treatSweepResolvedCents.present
         ? treatSweepResolvedCents.value
         : this.treatSweepResolvedCents,
+    treatFixedCents: treatFixedCents.present
+        ? treatFixedCents.value
+        : this.treatFixedCents,
   );
   MonthRow copyWithCompanion(MonthsCompanion data) {
     return MonthRow(
@@ -2014,6 +2058,9 @@ class MonthRow extends DataClass implements Insertable<MonthRow> {
       treatSweepResolvedCents: data.treatSweepResolvedCents.present
           ? data.treatSweepResolvedCents.value
           : this.treatSweepResolvedCents,
+      treatFixedCents: data.treatFixedCents.present
+          ? data.treatFixedCents.value
+          : this.treatFixedCents,
     );
   }
 
@@ -2026,7 +2073,8 @@ class MonthRow extends DataClass implements Insertable<MonthRow> {
           ..write(
             'openingBalanceAdjustmentCents: $openingBalanceAdjustmentCents, ',
           )
-          ..write('treatSweepResolvedCents: $treatSweepResolvedCents')
+          ..write('treatSweepResolvedCents: $treatSweepResolvedCents, ')
+          ..write('treatFixedCents: $treatFixedCents')
           ..write(')'))
         .toString();
   }
@@ -2038,6 +2086,7 @@ class MonthRow extends DataClass implements Insertable<MonthRow> {
     openingBalanceCents,
     openingBalanceAdjustmentCents,
     treatSweepResolvedCents,
+    treatFixedCents,
   );
   @override
   bool operator ==(Object other) =>
@@ -2048,7 +2097,8 @@ class MonthRow extends DataClass implements Insertable<MonthRow> {
           other.openingBalanceCents == this.openingBalanceCents &&
           other.openingBalanceAdjustmentCents ==
               this.openingBalanceAdjustmentCents &&
-          other.treatSweepResolvedCents == this.treatSweepResolvedCents);
+          other.treatSweepResolvedCents == this.treatSweepResolvedCents &&
+          other.treatFixedCents == this.treatFixedCents);
 }
 
 class MonthsCompanion extends UpdateCompanion<MonthRow> {
@@ -2057,6 +2107,7 @@ class MonthsCompanion extends UpdateCompanion<MonthRow> {
   final Value<int?> openingBalanceCents;
   final Value<int?> openingBalanceAdjustmentCents;
   final Value<int?> treatSweepResolvedCents;
+  final Value<int?> treatFixedCents;
   final Value<int> rowid;
   const MonthsCompanion({
     this.yearMonth = const Value.absent(),
@@ -2064,6 +2115,7 @@ class MonthsCompanion extends UpdateCompanion<MonthRow> {
     this.openingBalanceCents = const Value.absent(),
     this.openingBalanceAdjustmentCents = const Value.absent(),
     this.treatSweepResolvedCents = const Value.absent(),
+    this.treatFixedCents = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   MonthsCompanion.insert({
@@ -2072,6 +2124,7 @@ class MonthsCompanion extends UpdateCompanion<MonthRow> {
     this.openingBalanceCents = const Value.absent(),
     this.openingBalanceAdjustmentCents = const Value.absent(),
     this.treatSweepResolvedCents = const Value.absent(),
+    this.treatFixedCents = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : yearMonth = Value(yearMonth);
   static Insertable<MonthRow> custom({
@@ -2080,6 +2133,7 @@ class MonthsCompanion extends UpdateCompanion<MonthRow> {
     Expression<int>? openingBalanceCents,
     Expression<int>? openingBalanceAdjustmentCents,
     Expression<int>? treatSweepResolvedCents,
+    Expression<int>? treatFixedCents,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -2091,6 +2145,7 @@ class MonthsCompanion extends UpdateCompanion<MonthRow> {
         'opening_balance_adjustment_cents': openingBalanceAdjustmentCents,
       if (treatSweepResolvedCents != null)
         'treat_sweep_resolved_cents': treatSweepResolvedCents,
+      if (treatFixedCents != null) 'treat_fixed_cents': treatFixedCents,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -2101,6 +2156,7 @@ class MonthsCompanion extends UpdateCompanion<MonthRow> {
     Value<int?>? openingBalanceCents,
     Value<int?>? openingBalanceAdjustmentCents,
     Value<int?>? treatSweepResolvedCents,
+    Value<int?>? treatFixedCents,
     Value<int>? rowid,
   }) {
     return MonthsCompanion(
@@ -2111,6 +2167,7 @@ class MonthsCompanion extends UpdateCompanion<MonthRow> {
           openingBalanceAdjustmentCents ?? this.openingBalanceAdjustmentCents,
       treatSweepResolvedCents:
           treatSweepResolvedCents ?? this.treatSweepResolvedCents,
+      treatFixedCents: treatFixedCents ?? this.treatFixedCents,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -2137,6 +2194,9 @@ class MonthsCompanion extends UpdateCompanion<MonthRow> {
         treatSweepResolvedCents.value,
       );
     }
+    if (treatFixedCents.present) {
+      map['treat_fixed_cents'] = Variable<int>(treatFixedCents.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -2153,6 +2213,7 @@ class MonthsCompanion extends UpdateCompanion<MonthRow> {
             'openingBalanceAdjustmentCents: $openingBalanceAdjustmentCents, ',
           )
           ..write('treatSweepResolvedCents: $treatSweepResolvedCents, ')
+          ..write('treatFixedCents: $treatFixedCents, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -4094,6 +4155,30 @@ class $AppSettingsTable extends AppSettings
         ),
         defaultValue: const Constant(false),
       );
+  static const VerificationMeta _useFixedTreatAmountMeta =
+      const VerificationMeta('useFixedTreatAmount');
+  @override
+  late final GeneratedColumn<bool> useFixedTreatAmount = GeneratedColumn<bool>(
+    'use_fixed_treat_amount',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("use_fixed_treat_amount" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _defaultTreatFixedCentsMeta =
+      const VerificationMeta('defaultTreatFixedCents');
+  @override
+  late final GeneratedColumn<int> defaultTreatFixedCents = GeneratedColumn<int>(
+    'default_treat_fixed_cents',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -4106,6 +4191,8 @@ class $AppSettingsTable extends AppSettings
     appLockPinHash,
     appLockPinSalt,
     showUsageRateInsteadOfSavings,
+    useFixedTreatAmount,
+    defaultTreatFixedCents,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -4203,6 +4290,24 @@ class $AppSettingsTable extends AppSettings
         ),
       );
     }
+    if (data.containsKey('use_fixed_treat_amount')) {
+      context.handle(
+        _useFixedTreatAmountMeta,
+        useFixedTreatAmount.isAcceptableOrUnknown(
+          data['use_fixed_treat_amount']!,
+          _useFixedTreatAmountMeta,
+        ),
+      );
+    }
+    if (data.containsKey('default_treat_fixed_cents')) {
+      context.handle(
+        _defaultTreatFixedCentsMeta,
+        defaultTreatFixedCents.isAcceptableOrUnknown(
+          data['default_treat_fixed_cents']!,
+          _defaultTreatFixedCentsMeta,
+        ),
+      );
+    }
     return context;
   }
 
@@ -4252,6 +4357,14 @@ class $AppSettingsTable extends AppSettings
         DriftSqlType.bool,
         data['${effectivePrefix}show_usage_rate_instead_of_savings'],
       )!,
+      useFixedTreatAmount: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}use_fixed_treat_amount'],
+      )!,
+      defaultTreatFixedCents: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}default_treat_fixed_cents'],
+      ),
     );
   }
 
@@ -4315,6 +4428,24 @@ class AppSettingsRow extends DataClass implements Insertable<AppSettingsRow> {
   /// global (igual que "Ahorro total incluye huchas") que decide cuál se
   /// ve en toda la app.
   final bool showUsageRateInsteadOfSavings;
+
+  /// Si el margen de caprichos se calcula como un % del ahorro del mes
+  /// (false, por defecto) o como una cantidad FIJA en €/mes (true) --
+  /// propuesto por Pol el 08/10/2026 para quien prefiera un numero fijo
+  /// en vez de un porcentaje variable (misma idea que la aportacion
+  /// automatica de las huchas), implementado el 28/10/2026 junto con el
+  /// % propio por mes. Interruptor GLOBAL: decide el modo para TODA la
+  /// app, no mes a mes (decision tomada con AskUserQuestion) -- lo que si
+  /// puede variar por mes es el VALOR dentro de ese modo (ver
+  /// `defaultTreatFixedCents` y `Months.treatFixedCents`, igual que ya
+  /// pasa con `defaultTreatRate`/`Months.treatRate`).
+  final bool useFixedTreatAmount;
+
+  /// Cantidad fija en centimos cuando `useFixedTreatAmount` esta activo,
+  /// para los meses que no tengan su propio `Months.treatFixedCents`.
+  /// Null = todavia no se ha puesto ninguna (se trata como 0 hasta que
+  /// Pol la rellene en Ajustes > Margen de caprichos).
+  final int? defaultTreatFixedCents;
   const AppSettingsRow({
     required this.id,
     this.defaultTreatRate,
@@ -4326,6 +4457,8 @@ class AppSettingsRow extends DataClass implements Insertable<AppSettingsRow> {
     this.appLockPinHash,
     this.appLockPinSalt,
     required this.showUsageRateInsteadOfSavings,
+    required this.useFixedTreatAmount,
+    this.defaultTreatFixedCents,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -4354,6 +4487,10 @@ class AppSettingsRow extends DataClass implements Insertable<AppSettingsRow> {
     map['show_usage_rate_instead_of_savings'] = Variable<bool>(
       showUsageRateInsteadOfSavings,
     );
+    map['use_fixed_treat_amount'] = Variable<bool>(useFixedTreatAmount);
+    if (!nullToAbsent || defaultTreatFixedCents != null) {
+      map['default_treat_fixed_cents'] = Variable<int>(defaultTreatFixedCents);
+    }
     return map;
   }
 
@@ -4380,6 +4517,10 @@ class AppSettingsRow extends DataClass implements Insertable<AppSettingsRow> {
           ? const Value.absent()
           : Value(appLockPinSalt),
       showUsageRateInsteadOfSavings: Value(showUsageRateInsteadOfSavings),
+      useFixedTreatAmount: Value(useFixedTreatAmount),
+      defaultTreatFixedCents: defaultTreatFixedCents == null && nullToAbsent
+          ? const Value.absent()
+          : Value(defaultTreatFixedCents),
     );
   }
 
@@ -4403,6 +4544,12 @@ class AppSettingsRow extends DataClass implements Insertable<AppSettingsRow> {
       showUsageRateInsteadOfSavings: serializer.fromJson<bool>(
         json['showUsageRateInsteadOfSavings'],
       ),
+      useFixedTreatAmount: serializer.fromJson<bool>(
+        json['useFixedTreatAmount'],
+      ),
+      defaultTreatFixedCents: serializer.fromJson<int?>(
+        json['defaultTreatFixedCents'],
+      ),
     );
   }
   @override
@@ -4423,6 +4570,8 @@ class AppSettingsRow extends DataClass implements Insertable<AppSettingsRow> {
       'showUsageRateInsteadOfSavings': serializer.toJson<bool>(
         showUsageRateInsteadOfSavings,
       ),
+      'useFixedTreatAmount': serializer.toJson<bool>(useFixedTreatAmount),
+      'defaultTreatFixedCents': serializer.toJson<int?>(defaultTreatFixedCents),
     };
   }
 
@@ -4437,6 +4586,8 @@ class AppSettingsRow extends DataClass implements Insertable<AppSettingsRow> {
     Value<String?> appLockPinHash = const Value.absent(),
     Value<String?> appLockPinSalt = const Value.absent(),
     bool? showUsageRateInsteadOfSavings,
+    bool? useFixedTreatAmount,
+    Value<int?> defaultTreatFixedCents = const Value.absent(),
   }) => AppSettingsRow(
     id: id ?? this.id,
     defaultTreatRate: defaultTreatRate.present
@@ -4459,6 +4610,10 @@ class AppSettingsRow extends DataClass implements Insertable<AppSettingsRow> {
         : this.appLockPinSalt,
     showUsageRateInsteadOfSavings:
         showUsageRateInsteadOfSavings ?? this.showUsageRateInsteadOfSavings,
+    useFixedTreatAmount: useFixedTreatAmount ?? this.useFixedTreatAmount,
+    defaultTreatFixedCents: defaultTreatFixedCents.present
+        ? defaultTreatFixedCents.value
+        : this.defaultTreatFixedCents,
   );
   AppSettingsRow copyWithCompanion(AppSettingsCompanion data) {
     return AppSettingsRow(
@@ -4490,6 +4645,12 @@ class AppSettingsRow extends DataClass implements Insertable<AppSettingsRow> {
       showUsageRateInsteadOfSavings: data.showUsageRateInsteadOfSavings.present
           ? data.showUsageRateInsteadOfSavings.value
           : this.showUsageRateInsteadOfSavings,
+      useFixedTreatAmount: data.useFixedTreatAmount.present
+          ? data.useFixedTreatAmount.value
+          : this.useFixedTreatAmount,
+      defaultTreatFixedCents: data.defaultTreatFixedCents.present
+          ? data.defaultTreatFixedCents.value
+          : this.defaultTreatFixedCents,
     );
   }
 
@@ -4508,8 +4669,10 @@ class AppSettingsRow extends DataClass implements Insertable<AppSettingsRow> {
           ..write('appLockPinHash: $appLockPinHash, ')
           ..write('appLockPinSalt: $appLockPinSalt, ')
           ..write(
-            'showUsageRateInsteadOfSavings: $showUsageRateInsteadOfSavings',
+            'showUsageRateInsteadOfSavings: $showUsageRateInsteadOfSavings, ',
           )
+          ..write('useFixedTreatAmount: $useFixedTreatAmount, ')
+          ..write('defaultTreatFixedCents: $defaultTreatFixedCents')
           ..write(')'))
         .toString();
   }
@@ -4526,6 +4689,8 @@ class AppSettingsRow extends DataClass implements Insertable<AppSettingsRow> {
     appLockPinHash,
     appLockPinSalt,
     showUsageRateInsteadOfSavings,
+    useFixedTreatAmount,
+    defaultTreatFixedCents,
   );
   @override
   bool operator ==(Object other) =>
@@ -4542,7 +4707,9 @@ class AppSettingsRow extends DataClass implements Insertable<AppSettingsRow> {
           other.appLockPinHash == this.appLockPinHash &&
           other.appLockPinSalt == this.appLockPinSalt &&
           other.showUsageRateInsteadOfSavings ==
-              this.showUsageRateInsteadOfSavings);
+              this.showUsageRateInsteadOfSavings &&
+          other.useFixedTreatAmount == this.useFixedTreatAmount &&
+          other.defaultTreatFixedCents == this.defaultTreatFixedCents);
 }
 
 class AppSettingsCompanion extends UpdateCompanion<AppSettingsRow> {
@@ -4556,6 +4723,8 @@ class AppSettingsCompanion extends UpdateCompanion<AppSettingsRow> {
   final Value<String?> appLockPinHash;
   final Value<String?> appLockPinSalt;
   final Value<bool> showUsageRateInsteadOfSavings;
+  final Value<bool> useFixedTreatAmount;
+  final Value<int?> defaultTreatFixedCents;
   const AppSettingsCompanion({
     this.id = const Value.absent(),
     this.defaultTreatRate = const Value.absent(),
@@ -4567,6 +4736,8 @@ class AppSettingsCompanion extends UpdateCompanion<AppSettingsRow> {
     this.appLockPinHash = const Value.absent(),
     this.appLockPinSalt = const Value.absent(),
     this.showUsageRateInsteadOfSavings = const Value.absent(),
+    this.useFixedTreatAmount = const Value.absent(),
+    this.defaultTreatFixedCents = const Value.absent(),
   });
   AppSettingsCompanion.insert({
     this.id = const Value.absent(),
@@ -4579,6 +4750,8 @@ class AppSettingsCompanion extends UpdateCompanion<AppSettingsRow> {
     this.appLockPinHash = const Value.absent(),
     this.appLockPinSalt = const Value.absent(),
     this.showUsageRateInsteadOfSavings = const Value.absent(),
+    this.useFixedTreatAmount = const Value.absent(),
+    this.defaultTreatFixedCents = const Value.absent(),
   });
   static Insertable<AppSettingsRow> custom({
     Expression<int>? id,
@@ -4591,6 +4764,8 @@ class AppSettingsCompanion extends UpdateCompanion<AppSettingsRow> {
     Expression<String>? appLockPinHash,
     Expression<String>? appLockPinSalt,
     Expression<bool>? showUsageRateInsteadOfSavings,
+    Expression<bool>? useFixedTreatAmount,
+    Expression<int>? defaultTreatFixedCents,
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
@@ -4606,6 +4781,10 @@ class AppSettingsCompanion extends UpdateCompanion<AppSettingsRow> {
       if (appLockPinSalt != null) 'app_lock_pin_salt': appLockPinSalt,
       if (showUsageRateInsteadOfSavings != null)
         'show_usage_rate_instead_of_savings': showUsageRateInsteadOfSavings,
+      if (useFixedTreatAmount != null)
+        'use_fixed_treat_amount': useFixedTreatAmount,
+      if (defaultTreatFixedCents != null)
+        'default_treat_fixed_cents': defaultTreatFixedCents,
     });
   }
 
@@ -4620,6 +4799,8 @@ class AppSettingsCompanion extends UpdateCompanion<AppSettingsRow> {
     Value<String?>? appLockPinHash,
     Value<String?>? appLockPinSalt,
     Value<bool>? showUsageRateInsteadOfSavings,
+    Value<bool>? useFixedTreatAmount,
+    Value<int?>? defaultTreatFixedCents,
   }) {
     return AppSettingsCompanion(
       id: id ?? this.id,
@@ -4634,6 +4815,9 @@ class AppSettingsCompanion extends UpdateCompanion<AppSettingsRow> {
       appLockPinSalt: appLockPinSalt ?? this.appLockPinSalt,
       showUsageRateInsteadOfSavings:
           showUsageRateInsteadOfSavings ?? this.showUsageRateInsteadOfSavings,
+      useFixedTreatAmount: useFixedTreatAmount ?? this.useFixedTreatAmount,
+      defaultTreatFixedCents:
+          defaultTreatFixedCents ?? this.defaultTreatFixedCents,
     );
   }
 
@@ -4674,6 +4858,14 @@ class AppSettingsCompanion extends UpdateCompanion<AppSettingsRow> {
         showUsageRateInsteadOfSavings.value,
       );
     }
+    if (useFixedTreatAmount.present) {
+      map['use_fixed_treat_amount'] = Variable<bool>(useFixedTreatAmount.value);
+    }
+    if (defaultTreatFixedCents.present) {
+      map['default_treat_fixed_cents'] = Variable<int>(
+        defaultTreatFixedCents.value,
+      );
+    }
     return map;
   }
 
@@ -4692,8 +4884,10 @@ class AppSettingsCompanion extends UpdateCompanion<AppSettingsRow> {
           ..write('appLockPinHash: $appLockPinHash, ')
           ..write('appLockPinSalt: $appLockPinSalt, ')
           ..write(
-            'showUsageRateInsteadOfSavings: $showUsageRateInsteadOfSavings',
+            'showUsageRateInsteadOfSavings: $showUsageRateInsteadOfSavings, ',
           )
+          ..write('useFixedTreatAmount: $useFixedTreatAmount, ')
+          ..write('defaultTreatFixedCents: $defaultTreatFixedCents')
           ..write(')'))
         .toString();
   }
@@ -6182,6 +6376,7 @@ typedef $$MonthsTableCreateCompanionBuilder =
       Value<int?> openingBalanceCents,
       Value<int?> openingBalanceAdjustmentCents,
       Value<int?> treatSweepResolvedCents,
+      Value<int?> treatFixedCents,
       Value<int> rowid,
     });
 typedef $$MonthsTableUpdateCompanionBuilder =
@@ -6191,6 +6386,7 @@ typedef $$MonthsTableUpdateCompanionBuilder =
       Value<int?> openingBalanceCents,
       Value<int?> openingBalanceAdjustmentCents,
       Value<int?> treatSweepResolvedCents,
+      Value<int?> treatFixedCents,
       Value<int> rowid,
     });
 
@@ -6225,6 +6421,11 @@ class $$MonthsTableFilterComposer
 
   ColumnFilters<int> get treatSweepResolvedCents => $composableBuilder(
     column: $table.treatSweepResolvedCents,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get treatFixedCents => $composableBuilder(
+    column: $table.treatFixedCents,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -6262,6 +6463,11 @@ class $$MonthsTableOrderingComposer
     column: $table.treatSweepResolvedCents,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<int> get treatFixedCents => $composableBuilder(
+    column: $table.treatFixedCents,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$MonthsTableAnnotationComposer
@@ -6291,6 +6497,11 @@ class $$MonthsTableAnnotationComposer
 
   GeneratedColumn<int> get treatSweepResolvedCents => $composableBuilder(
     column: $table.treatSweepResolvedCents,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get treatFixedCents => $composableBuilder(
+    column: $table.treatFixedCents,
     builder: (column) => column,
   );
 }
@@ -6329,6 +6540,7 @@ class $$MonthsTableTableManager
                 Value<int?> openingBalanceAdjustmentCents =
                     const Value.absent(),
                 Value<int?> treatSweepResolvedCents = const Value.absent(),
+                Value<int?> treatFixedCents = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => MonthsCompanion(
                 yearMonth: yearMonth,
@@ -6336,6 +6548,7 @@ class $$MonthsTableTableManager
                 openingBalanceCents: openingBalanceCents,
                 openingBalanceAdjustmentCents: openingBalanceAdjustmentCents,
                 treatSweepResolvedCents: treatSweepResolvedCents,
+                treatFixedCents: treatFixedCents,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -6346,6 +6559,7 @@ class $$MonthsTableTableManager
                 Value<int?> openingBalanceAdjustmentCents =
                     const Value.absent(),
                 Value<int?> treatSweepResolvedCents = const Value.absent(),
+                Value<int?> treatFixedCents = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => MonthsCompanion.insert(
                 yearMonth: yearMonth,
@@ -6353,6 +6567,7 @@ class $$MonthsTableTableManager
                 openingBalanceCents: openingBalanceCents,
                 openingBalanceAdjustmentCents: openingBalanceAdjustmentCents,
                 treatSweepResolvedCents: treatSweepResolvedCents,
+                treatFixedCents: treatFixedCents,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
@@ -7911,6 +8126,8 @@ typedef $$AppSettingsTableCreateCompanionBuilder =
       Value<String?> appLockPinHash,
       Value<String?> appLockPinSalt,
       Value<bool> showUsageRateInsteadOfSavings,
+      Value<bool> useFixedTreatAmount,
+      Value<int?> defaultTreatFixedCents,
     });
 typedef $$AppSettingsTableUpdateCompanionBuilder =
     AppSettingsCompanion Function({
@@ -7924,6 +8141,8 @@ typedef $$AppSettingsTableUpdateCompanionBuilder =
       Value<String?> appLockPinHash,
       Value<String?> appLockPinSalt,
       Value<bool> showUsageRateInsteadOfSavings,
+      Value<bool> useFixedTreatAmount,
+      Value<int?> defaultTreatFixedCents,
     });
 
 class $$AppSettingsTableFilterComposer
@@ -7982,6 +8201,16 @@ class $$AppSettingsTableFilterComposer
 
   ColumnFilters<bool> get showUsageRateInsteadOfSavings => $composableBuilder(
     column: $table.showUsageRateInsteadOfSavings,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get useFixedTreatAmount => $composableBuilder(
+    column: $table.useFixedTreatAmount,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get defaultTreatFixedCents => $composableBuilder(
+    column: $table.defaultTreatFixedCents,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -8045,6 +8274,16 @@ class $$AppSettingsTableOrderingComposer
     column: $table.showUsageRateInsteadOfSavings,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<bool> get useFixedTreatAmount => $composableBuilder(
+    column: $table.useFixedTreatAmount,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get defaultTreatFixedCents => $composableBuilder(
+    column: $table.defaultTreatFixedCents,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$AppSettingsTableAnnotationComposer
@@ -8104,6 +8343,16 @@ class $$AppSettingsTableAnnotationComposer
     column: $table.showUsageRateInsteadOfSavings,
     builder: (column) => column,
   );
+
+  GeneratedColumn<bool> get useFixedTreatAmount => $composableBuilder(
+    column: $table.useFixedTreatAmount,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get defaultTreatFixedCents => $composableBuilder(
+    column: $table.defaultTreatFixedCents,
+    builder: (column) => column,
+  );
 }
 
 class $$AppSettingsTableTableManager
@@ -8149,6 +8398,8 @@ class $$AppSettingsTableTableManager
                 Value<String?> appLockPinSalt = const Value.absent(),
                 Value<bool> showUsageRateInsteadOfSavings =
                     const Value.absent(),
+                Value<bool> useFixedTreatAmount = const Value.absent(),
+                Value<int?> defaultTreatFixedCents = const Value.absent(),
               }) => AppSettingsCompanion(
                 id: id,
                 defaultTreatRate: defaultTreatRate,
@@ -8160,6 +8411,8 @@ class $$AppSettingsTableTableManager
                 appLockPinHash: appLockPinHash,
                 appLockPinSalt: appLockPinSalt,
                 showUsageRateInsteadOfSavings: showUsageRateInsteadOfSavings,
+                useFixedTreatAmount: useFixedTreatAmount,
+                defaultTreatFixedCents: defaultTreatFixedCents,
               ),
           createCompanionCallback:
               ({
@@ -8175,6 +8428,8 @@ class $$AppSettingsTableTableManager
                 Value<String?> appLockPinSalt = const Value.absent(),
                 Value<bool> showUsageRateInsteadOfSavings =
                     const Value.absent(),
+                Value<bool> useFixedTreatAmount = const Value.absent(),
+                Value<int?> defaultTreatFixedCents = const Value.absent(),
               }) => AppSettingsCompanion.insert(
                 id: id,
                 defaultTreatRate: defaultTreatRate,
@@ -8186,6 +8441,8 @@ class $$AppSettingsTableTableManager
                 appLockPinHash: appLockPinHash,
                 appLockPinSalt: appLockPinSalt,
                 showUsageRateInsteadOfSavings: showUsageRateInsteadOfSavings,
+                useFixedTreatAmount: useFixedTreatAmount,
+                defaultTreatFixedCents: defaultTreatFixedCents,
               ),
           withReferenceMapper: (p0) => p0
               .map((e) => (e.readTable(table), BaseReferences(db, table, e)))

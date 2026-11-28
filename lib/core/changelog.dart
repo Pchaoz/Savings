@@ -44,6 +44,10 @@ const appChangelog = <ChangelogEntry>[
           'dia. Al guardar, si cambia de mes, un aviso confirma a cual '
           'se ha movido. Unico limite: no se puede poner una fecha '
           'futura.',
+      'Los movimientos que genera un recurrente (nomina, '
+          'suscripciones...) se pueden cambiar de dia, pero solo dentro '
+          'de su mismo mes: moverlos a otro mes podia hacer que se '
+          'duplicaran o que faltara el del mes siguiente.',
     ],
   ),
   ChangelogEntry(

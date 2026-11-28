@@ -1672,6 +1672,20 @@ class SavingsRepository {
     return (cycleStart, cycleEnd);
   }
 
+  /// Version publica de [_cycleRangeFor] (inicio incluido, fin
+  /// excluido). La usa `EditMovementScreen` (v1.11, 28/11/2026) para que
+  /// un movimiento generado por un recurrente solo se pueda cambiar de
+  /// dia DENTRO de su mismo mes: `generateRecurringForMonth` decide si una
+  /// plantilla "ya se genero este mes" mirando si hay un movimiento suyo
+  /// con fecha en ese mes, asi que moverlo a otro mes haria que el mes de
+  /// origen lo volviera a generar (duplicado), que el de destino se
+  /// saltara su propia ocurrencia (pago que falta), o -- si caia antes
+  /// del mes ancla de la plantilla -- que la autolimpieza de "fantasmas
+  /// de ciclo" lo borrara sin avisar. El arreglo de fondo (guardar la
+  /// fecha de la ocurrencia aparte) queda para la 1.12.
+  static (DateTime, DateTime) cycleRangeFor(String yearMonth, int monthStartDay) =>
+      _cycleRangeFor(yearMonth, monthStartDay);
+
   static CategoryKind _toDomainKind(CategoryKindDb dbKind) => switch (dbKind) {
         CategoryKindDb.income => CategoryKind.income,
         CategoryKindDb.fixed => CategoryKind.fixed,

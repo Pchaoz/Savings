@@ -207,6 +207,21 @@ void main() {
       expect((await repo.pocketBalances())[pocketId], 35000);
     });
 
+    test('cycleRangeFor: rango real de un mes, normal y de nomina a nomina', () {
+      final (s1, e1) = SavingsRepository.cycleRangeFor('2026-09', 1);
+      expect(s1, DateTime(2026, 9, 1));
+      expect(e1, DateTime(2026, 10, 1));
+      final (s28, e28) = SavingsRepository.cycleRangeFor('2026-09', 28);
+      expect(s28, DateTime(2026, 8, 28));
+      expect(e28, DateTime(2026, 9, 28));
+      // Ida y vuelta con yearMonthOf en los bordes del ciclo.
+      expect(SavingsRepository.yearMonthOf(s28, 28), '2026-09');
+      expect(
+        SavingsRepository.yearMonthOf(e28.subtract(const Duration(days: 1)), 28),
+        '2026-09',
+      );
+    });
+
     test('editar la fecha mueve el movimiento de un mes a otro (29/10/2026)', () async {
       final comida = await categoryIdOf('Comida / Supermercado');
 

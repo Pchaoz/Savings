@@ -54,16 +54,38 @@ class _EditMovementScreenState extends ConsumerState<EditMovementScreen> {
     _date = tx.date;
   }
 
+  /// Un movimiento generado por un recurrente solo se puede mover de dia
+  /// dentro de su mismo mes (ver `SavingsRepository.cycleRangeFor` para
+  /// el porque). Cualquier otro movimiento: cualquier dia hasta hoy.
+  bool get _isRecurring => widget.movement.transaction.recurringTemplateId != null;
+
   /// Solo cambia el dia/mes/año -- conserva la hora original del
   /// movimiento (no importa para los calculos, que son por dia, pero
   /// evita reordenar sin querer el historial dentro del mismo dia).
   Future<void> _pickDate() async {
+    final today = DateTime.now();
+    var firstDate = DateTime(2000);
+    var lastDate = today;
+    if (_isRecurring) {
+      final monthStartDay = ref.read(appSettingsProvider).value?.monthStartDay ?? 1;
+      final yearMonth =
+          SavingsRepository.yearMonthOf(widget.movement.transaction.date, monthStartDay);
+      final (cycleStart, cycleEnd) =
+          SavingsRepository.cycleRangeFor(yearMonth, monthStartDay);
+      final cycleLast = cycleEnd.subtract(const Duration(days: 1));
+      firstDate = cycleStart;
+      if (cycleLast.isBefore(lastDate)) lastDate = cycleLast;
+    }
     final picked = await showDatePicker(
       context: context,
-      initialDate: _date,
-      firstDate: DateTime(2000),
-      lastDate: DateTime.now(),
-      helpText: 'Fecha del movimiento',
+      // Solo el dia (sin hora) en los tres, para que la comparacion de
+      // rangos no dependa de a que hora se genero el movimiento.
+      initialDate: DateUtils.dateOnly(_date),
+      firstDate: DateUtils.dateOnly(firstDate),
+      lastDate: DateUtils.dateOnly(lastDate),
+      helpText: _isRecurring
+          ? 'Recurrente: solo días de este mes'
+          : 'Fecha del movimiento',
     );
     if (picked == null) return;
     setState(() {
@@ -166,6 +188,16 @@ class _EditMovementScreenState extends ConsumerState<EditMovementScreen> {
                   ),
                 ),
               ),
+              if (_isRecurring)
+                const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 24),
+                  child: Text(
+                    'Lo genera un recurrente: puedes cambiarle el día, '
+                    'pero no moverlo a otro mes.',
+                    style: T.meta,
+                    textAlign: TextAlign.center,
+                  ),
+                ),
               const SizedBox(height: 8),
               Text(_input.display, style: T.hero, textAlign: TextAlign.center),
               const Text('EUR', style: T.eyebrow, textAlign: TextAlign.center),

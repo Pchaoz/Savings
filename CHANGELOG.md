@@ -37,6 +37,10 @@ tres números más el número de build (p. ej. "1.6.0+7").
   si se te olvidó apuntar un gasto el mismo día. Al guardar, si cambia
   de mes, un aviso confirma a cuál se ha movido. Único límite: no se
   puede poner una fecha futura.
+- Los movimientos que genera un recurrente (nómina, suscripciones...)
+  se pueden cambiar de día, pero solo dentro de su mismo mes: moverlos
+  a otro mes podía hacer que se duplicaran o que faltara el del mes
+  siguiente.
 
 ## [1.10] - 2026-10-28
 
